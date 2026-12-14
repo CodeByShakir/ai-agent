@@ -1,0 +1,12 @@
+# Secrets
+.env
+
+# Installed packages and builds
+node_modules
+.venv
+__pycache__
+dist
+
+# Logs and system files
+*.log
+.DS_Store
