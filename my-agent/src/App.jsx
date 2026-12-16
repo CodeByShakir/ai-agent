@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 
 const STARTER_PROMPTS = [
-  'Explain how FastAPI handles a POST request in three sentences',
+  'Explain FastAPI in 3 sentences',
   'What files are in this folder?',
-  'Write a short Python function to check if a word is a palindrome',
+  'Write a Python palindrome check',
 ]
 
 // Sends one message to our own server, which talks to the model.
@@ -28,30 +28,34 @@ function formatTime(date) {
   })
 }
 
-function TerminalMarkIcon() {
+function SparkIcon({ className = '' }) {
+  return (
+    <svg
+      className={className}
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+    </svg>
+  )
+}
+
+function NewChatIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <rect x="2" y="2.5" width="12" height="11" rx="2.5" />
-      <path d="M5 6.5L7 8.5L5 10.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M8.5 10.5H11" strokeLinecap="round" />
+      <path d="M8 3.25V12.75M3.25 8H12.75" strokeLinecap="round" />
     </svg>
   )
 }
 
 function ArrowUpIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M8 12.5V3.5" strokeLinecap="round" />
-      <path d="M4.5 7L8 3.5L11.5 7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function ArrowRightIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M3.5 8H12.5" strokeLinecap="round" />
-      <path d="M9 4.5L12.5 8L9 11.5" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+      <path d="M9 14V4" strokeLinecap="round" />
+      <path d="M4.75 8.25L9 4L13.25 8.25" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -67,7 +71,7 @@ function CopyIcon() {
 
 function CheckIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
       <path d="M3.5 8.5L6.5 11.5L12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
@@ -78,15 +82,7 @@ function AlertIcon() {
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
       <circle cx="8" cy="8" r="6" />
       <path d="M8 5V8.5" strokeLinecap="round" />
-      <circle cx="8" cy="11" r="0.6" fill="currentColor" stroke="none" />
-    </svg>
-  )
-}
-
-function ClearIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" strokeLinecap="round" />
+      <circle cx="8" cy="11" r="0.65" fill="currentColor" stroke="none" />
     </svg>
   )
 }
@@ -117,7 +113,7 @@ export default function App() {
   function resizeTextarea(el) {
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`
   }
 
   function addMessage(role, text) {
@@ -180,7 +176,7 @@ export default function App() {
     }
   }
 
-  function handleClear() {
+  function handleNewChat() {
     if (waiting) return
     setMessages([])
     setCopiedId(null)
@@ -190,122 +186,108 @@ export default function App() {
   const canSend = draft.trim().length > 0 && !waiting
 
   return (
-    <div className="workbench">
+    <div className="chat-shell">
       <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand">
-            <span className="brand-mark">
-              <TerminalMarkIcon />
-            </span>
-            <h1 className="brand-title">AI agent</h1>
-          </div>
+        <div className="topbar-left">
+          <h1 className="brand-title">AI agent</h1>
+          <span className="model-tag mono">gemini-3.5-flash-lite</span>
+        </div>
 
-          <div className="topbar-actions">
-            <div className="model-pill" title="Active model">
-              <span className="status-dot" aria-hidden="true" />
-              <span className="mono">gemini-3.5-flash-lite</span>
-            </div>
-
-            {messages.length > 0 && (
-              <button
-                type="button"
-                className="clear-btn"
-                onClick={handleClear}
-                disabled={waiting}
-                aria-label="Clear conversation"
-              >
-                <ClearIcon />
-                <span>Clear</span>
-              </button>
-            )}
-          </div>
+        <div className="topbar-right">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              className="new-chat-btn"
+              onClick={handleNewChat}
+              disabled={waiting}
+              aria-label="New chat"
+            >
+              <NewChatIcon />
+              <span>New chat</span>
+            </button>
+          )}
         </div>
       </header>
 
       <main className="thread-scroll" aria-live="polite">
-        <div className="thread-container">
+        <div className="thread-inner">
           {messages.length === 0 ? (
-            <section className="empty-state">
-              <h2 className="empty-heading">Ask the model directly</h2>
-              <p className="empty-sub">
-                Single-turn chat routed through your local FastAPI server
+            <section className="welcome">
+              <h2 className="welcome-heading">What can I help with?</h2>
+              <p className="welcome-sub">
+                Connected to your local FastAPI + Gemini backend
               </p>
 
-              <div className="starter-grid">
+              <div className="prompt-chips">
                 {STARTER_PROMPTS.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
-                    className="starter-card"
+                    className="prompt-chip"
                     onClick={() => sendMessage(prompt)}
                     disabled={waiting}
                   >
-                    <span className="starter-text">{prompt}</span>
-                    <span className="starter-arrow">
-                      <ArrowRightIcon />
-                    </span>
+                    {prompt}
                   </button>
                 ))}
               </div>
             </section>
           ) : (
-            <div className="message-list">
+            <div className="message-stream">
               {messages.map((msg) => {
                 if (msg.role === 'user') {
                   return (
-                    <article key={msg.id} className="msg-row msg-row-user">
-                      <div className="msg-user-bubble">
-                        <p className="msg-body">{msg.text}</p>
-                      </div>
-                      <span className="msg-time mono">{msg.timestamp}</span>
-                    </article>
+                    <div key={msg.id} className="turn-user">
+                      <div className="user-pill">{msg.text}</div>
+                    </div>
                   )
                 }
 
                 if (msg.role === 'error') {
                   return (
-                    <article key={msg.id} className="msg-error-card" role="alert">
-                      <span className="msg-error-icon">
+                    <div key={msg.id} className="turn-error" role="alert">
+                      <span className="error-icon">
                         <AlertIcon />
                       </span>
-                      <div className="msg-error-content">
-                        <div className="msg-card-meta">
-                          <span className="msg-error-label">Request failed</span>
-                          <span className="msg-time mono">{msg.timestamp}</span>
-                        </div>
-                        <p className="msg-body">{msg.text}</p>
+                      <div className="error-body">
+                        <p className="error-text">{msg.text}</p>
+                        <span className="turn-time mono">{msg.timestamp}</span>
                       </div>
-                    </article>
+                    </div>
                   )
                 }
 
                 const isCopied = copiedId === msg.id
                 return (
-                  <article key={msg.id} className="msg-agent-card">
-                    <div className="msg-card-header">
-                      <div className="msg-card-meta">
-                        <span className="msg-agent-label">Agent</span>
-                        <span className="msg-time mono">{msg.timestamp}</span>
-                      </div>
-                      <button
-                        type="button"
-                        className={`copy-btn ${isCopied ? 'copied' : ''}`}
-                        onClick={() => handleCopy(msg.id, msg.text)}
-                        aria-label="Copy reply"
-                      >
-                        {isCopied ? <CheckIcon /> : <CopyIcon />}
-                        <span>{isCopied ? 'Copied' : 'Copy'}</span>
-                      </button>
+                  <article key={msg.id} className="turn-agent">
+                    <div className="agent-avatar" aria-hidden="true">
+                      <SparkIcon />
                     </div>
-                    <p className="msg-body">{msg.text}</p>
+                    <div className="agent-content">
+                      <p className="agent-prose">{msg.text}</p>
+                      <div className="agent-actions">
+                        <button
+                          type="button"
+                          className={`copy-btn ${isCopied ? 'copied' : ''}`}
+                          onClick={() => handleCopy(msg.id, msg.text)}
+                          aria-label="Copy response"
+                        >
+                          {isCopied ? <CheckIcon /> : <CopyIcon />}
+                          <span>{isCopied ? 'Copied' : 'Copy'}</span>
+                        </button>
+                        <span className="turn-time mono">{msg.timestamp}</span>
+                      </div>
+                    </div>
                   </article>
                 )
               })}
 
               {waiting && (
-                <div className="msg-waiting-card" aria-label="Generating reply">
-                  <span className="waiting-dot" aria-hidden="true" />
-                  <span className="waiting-text">Generating reply</span>
+                <div className="turn-waiting" aria-label="Thinking">
+                  <div className="agent-avatar waiting-pulse" aria-hidden="true">
+                    <SparkIcon />
+                  </div>
+                  <span className="waiting-label">Thinking…</span>
                 </div>
               )}
 
@@ -315,15 +297,15 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="composer-dock">
-        <div className="composer-container">
-          <form className="composer-box" onSubmit={handleSubmit}>
+      <footer className="composer-area">
+        <div className="composer-wrap">
+          <form className="composer-pill" onSubmit={handleSubmit}>
             <textarea
               ref={textareaRef}
               rows={1}
-              className="composer-input"
-              aria-label="Your message"
-              placeholder="Send a message to the model"
+              className="composer-textarea"
+              aria-label="Ask anything"
+              placeholder="Ask anything"
               value={draft}
               onChange={handleDraftChange}
               onKeyDown={handleKeyDown}
@@ -331,28 +313,17 @@ export default function App() {
             />
             <button
               type="submit"
-              className="send-btn"
+              className="send-circle"
               disabled={!canSend}
               aria-label="Send message"
             >
               <ArrowUpIcon />
-              <span>Send</span>
             </button>
           </form>
 
-          <div className="composer-footer mono">
-            <div className="shortcut-hints">
-              <span className="hint-pair">
-                <kbd className="keycap">Enter</kbd>
-                <span>send</span>
-              </span>
-              <span className="hint-pair">
-                <kbd className="keycap">Shift + Enter</kbd>
-                <span>newline</span>
-              </span>
-            </div>
-            <span className="turn-note">Stateless · 1 turn</span>
-          </div>
+          <p className="composer-caption">
+            Stateless single-turn chat · Enter to send, Shift+Enter for a new line
+          </p>
         </div>
       </footer>
     </div>
