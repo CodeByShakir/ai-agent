@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-const STORAGE_KEY = 'ai_agent_sessions_v1'
+const STORAGE_KEY = 'sada_sessions_v1'
+const LEGACY_STORAGE_KEY = 'ai_agent_sessions_v1'
 const MODEL_LABEL = 'gemini-3.5-flash-lite'
 
 const STARTER_PROMPTS = [
@@ -37,7 +38,7 @@ async function askAgent(message) {
 
 function loadSessions() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed : []
@@ -67,27 +68,24 @@ function formatTime(date) {
   })
 }
 
-function GeminiStarIcon({ size = 18, className = '' }) {
+function formatLatency(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return null
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`
+}
+
+function SadaMark({ size = 18, thinking = false, className = '' }) {
   return (
     <svg
-      className={className}
+      className={`sada-mark ${thinking ? 'is-thinking' : ''} ${className}`.trim()}
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
     >
-      <defs>
-        <linearGradient id="gemini-star-grad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#6ea8fe" />
-          <stop offset="52%" stopColor="#8ab4f8" />
-          <stop offset="100%" stopColor="#7cd4b8" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M12 2L14.45 9.55L22 12L14.45 14.45L12 22L9.55 14.45L2 12L9.55 9.55L12 2Z"
-        fill="url(#gemini-star-grad)"
-      />
+      <rect className="sada-bar sada-bar-1" x="4" y="8" width="3.5" height="8" rx="1.75" fill="currentColor" />
+      <rect className="sada-bar sada-bar-2" x="10.25" y="4" width="3.5" height="16" rx="1.75" fill="#e09145" />
+      <rect className="sada-bar sada-bar-3" x="16.5" y="7" width="3.5" height="10" rx="1.75" fill="currentColor" />
     </svg>
   )
 }
@@ -129,7 +127,7 @@ function PlusIcon() {
 
 function ArrowUpIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <path d="M8 12.5V3.5" strokeLinecap="round" />
       <path d="M4.5 7L8 3.5L11.5 7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
@@ -138,7 +136,7 @@ function ArrowUpIcon() {
 
 function TrashIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" aria-hidden="true">
       <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" strokeLinecap="round" />
     </svg>
   )
@@ -263,7 +261,7 @@ export default function App() {
     el.style.height = `${Math.min(el.scrollHeight, 168)}px`
   }
 
-  function startNewChat() {
+  function startNewSession() {
     if (waiting) return
     setActiveSessionId(null)
     setDraft('')
@@ -308,7 +306,7 @@ export default function App() {
 
     let targetId = activeSessionId
     if (!targetId) {
-      targetId = `chat-${now}`
+      targetId = `session-${now}`
       const newSession = {
         id: targetId,
         title: makeTitle(message),
@@ -332,14 +330,17 @@ export default function App() {
       textareaRef.current.style.height = 'auto'
     }
     setWaiting(true)
+    const startedAt = performance.now()
 
     try {
       const reply = await askAgent(message)
+      const durationMs = performance.now() - startedAt
       const agentMsg = {
         id: `a-${Date.now()}`,
         role: 'agent',
         text: reply,
         timestamp: formatTime(new Date()),
+        durationMs,
       }
       setSessions((prev) =>
         prev.map((s) =>
@@ -405,9 +406,9 @@ export default function App() {
       <button
         type="button"
         className="pill-icon-btn"
-        onClick={startNewChat}
-        title="Start a new chat"
-        aria-label="New chat"
+        onClick={startNewSession}
+        title="Start a new session"
+        aria-label="New session"
       >
         <PlusIcon />
       </button>
@@ -416,8 +417,8 @@ export default function App() {
         ref={textareaRef}
         rows={1}
         className="composer-textarea"
-        aria-label="Ask anything"
-        placeholder="Ask anything..."
+        aria-label="Ask Sada anything"
+        placeholder="Ask Sada anything..."
         value={draft}
         onChange={handleDraftChange}
         onKeyDown={handleKeyDown}
@@ -450,17 +451,17 @@ export default function App() {
         />
       )}
 
-      <aside className="sidebar" aria-label="Chat history">
+      <aside className="sidebar" aria-label="Session history">
         <div className="sidebar-inner">
           <div className="sidebar-header">
             <button
               type="button"
               className="brand-btn"
-              onClick={startNewChat}
-              title="AI agent"
+              onClick={startNewSession}
+              title="Sada"
             >
-              <GeminiStarIcon size={20} />
-              <span className="brand-name">AI agent</span>
+              <SadaMark size={20} />
+              <span className="brand-name">Sada</span>
             </button>
 
             <div className="sidebar-controls">
@@ -471,8 +472,8 @@ export default function App() {
                   setSearchOpen((open) => !open)
                   if (searchOpen) setSearchQuery('')
                 }}
-                title="Search chats"
-                aria-label="Search chats"
+                title="Search sessions"
+                aria-label="Search sessions"
               >
                 <SearchIcon />
               </button>
@@ -493,33 +494,33 @@ export default function App() {
               ref={searchInputRef}
               type="search"
               className="sidebar-search"
-              placeholder="Filter chats..."
+              placeholder="Filter sessions..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Filter saved chats"
+              aria-label="Filter saved sessions"
               tabIndex={searchOpen ? 0 : -1}
             />
           </div>
 
           <button
             type="button"
-            className="new-chat-pill"
-            onClick={startNewChat}
+            className="new-session-pill"
+            onClick={startNewSession}
             disabled={waiting}
           >
             <ComposeIcon />
-            <span>New chat</span>
+            <span>New session</span>
           </button>
 
           <div className="sidebar-section-head">
-            <span>All</span>
+            <span>Sessions</span>
             <span className="mono">{filteredSessions.length}</span>
           </div>
 
-          <nav className="session-list" aria-label="Recent conversations">
+          <nav className="session-list" aria-label="Recent sessions">
             {filteredSessions.length === 0 ? (
               <p className="session-empty">
-                {searchQuery.trim() ? 'No matching chats' : 'No conversations yet'}
+                {searchQuery.trim() ? 'No matching sessions' : 'No sessions yet'}
               </p>
             ) : (
               filteredSessions.map((session) => {
@@ -542,7 +543,7 @@ export default function App() {
                       className="session-delete"
                       onClick={(e) => deleteSession(e, session.id)}
                       aria-label={`Delete ${session.title}`}
-                      title="Delete chat"
+                      title="Delete session"
                     >
                       <TrashIcon />
                     </button>
@@ -560,8 +561,12 @@ export default function App() {
                   <span className="mono">POST /api/chat</span>
                 </div>
                 <div className="info-row">
+                  <span>Model</span>
+                  <span className="mono">{MODEL_LABEL}</span>
+                </div>
+                <div className="info-row">
                   <span>Mode</span>
-                  <span>Single-turn · Stateless</span>
+                  <span>Stateless · 1 turn</span>
                 </div>
               </div>
             )}
@@ -572,7 +577,7 @@ export default function App() {
                 </div>
                 <div className="profile-text">
                   <span className="profile-name">Shakir Aziz</span>
-                  <span className="profile-sub">FastAPI · Local</span>
+                  <span className="profile-sub">Sada · Local</span>
                 </div>
               </div>
               <button
@@ -590,6 +595,7 @@ export default function App() {
       </aside>
 
       <div className="stage">
+        <div className="stage-dots" aria-hidden="true" />
         <div className="stage-glow" aria-hidden="true" />
 
         <header className="stage-topbar">
@@ -605,8 +611,8 @@ export default function App() {
             </button>
             {!sidebarOpen && (
               <span className="stage-brand">
-                <GeminiStarIcon size={17} />
-                <span>AI agent</span>
+                <SadaMark size={17} />
+                <span>Sada</span>
               </span>
             )}
           </div>
@@ -614,15 +620,15 @@ export default function App() {
           <div className="stage-topbar-right">
             <span className="status-pill">
               <span className="status-dot" aria-hidden="true" />
-              <span>Local API</span>
+              <span>Connected</span>
             </span>
             <button
               type="button"
               className="icon-btn"
-              onClick={startNewChat}
+              onClick={startNewSession}
               disabled={waiting}
-              title="New chat"
-              aria-label="New chat"
+              title="New session"
+              aria-label="New session"
             >
               <ComposeIcon />
             </button>
@@ -632,12 +638,19 @@ export default function App() {
         {activeMessages.length === 0 ? (
           <main className="hero-stage" aria-live="polite">
             <div className="hero-center">
-              <h1 className="hero-title hero-anim-1">Where should we start?</h1>
+              <div className="hero-eyebrow hero-anim-1">
+                <SadaMark size={15} />
+                <span>Sada</span>
+                <span className="eyebrow-sep" aria-hidden="true">·</span>
+                <span className="mono">{MODEL_LABEL}</span>
+              </div>
+
+              <h1 className="hero-title hero-anim-1">Where should we begin?</h1>
 
               <div className="hero-composer hero-anim-2">{composerForm}</div>
 
               <div className="mode-pills hero-anim-3">
-                <span className="mode-pill is-active">Chat</span>
+                <span className="mode-pill is-active">Direct</span>
                 <span className="mode-pill">Stateless · 1 turn</span>
               </div>
 
@@ -687,10 +700,11 @@ export default function App() {
                   }
 
                   const isCopied = copiedId === msg.id
+                  const latency = formatLatency(msg.durationMs)
                   return (
                     <article key={msg.id} className="turn-agent">
                       <div className="agent-avatar" aria-hidden="true">
-                        <GeminiStarIcon size={20} />
+                        <SadaMark size={19} />
                       </div>
                       <div className="agent-content">
                         <p className="agent-prose">{msg.text}</p>
@@ -704,6 +718,11 @@ export default function App() {
                             {isCopied ? <CheckIcon /> : <CopyIcon />}
                             <span>{isCopied ? 'Copied' : 'Copy'}</span>
                           </button>
+                          {latency && (
+                            <span className="turn-latency mono" title="Response latency">
+                              {latency}
+                            </span>
+                          )}
                           <span className="turn-time mono">{msg.timestamp}</span>
                         </div>
                       </div>
@@ -713,8 +732,8 @@ export default function App() {
 
                 {waiting && (
                   <div className="turn-waiting" aria-label="Thinking">
-                    <div className="agent-avatar thinking-star" aria-hidden="true">
-                      <GeminiStarIcon size={20} />
+                    <div className="agent-avatar" aria-hidden="true">
+                      <SadaMark size={19} thinking />
                     </div>
                     <span className="waiting-label">Thinking…</span>
                   </div>
@@ -728,7 +747,7 @@ export default function App() {
               <div className="thread-composer-inner">
                 {composerForm}
                 <p className="composer-caption">
-                  Enter to send · Shift + Enter for a new line
+                  Enter to send · Shift + Enter for newline
                 </p>
               </div>
             </footer>
