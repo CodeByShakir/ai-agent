@@ -138,14 +138,6 @@ function ComposeIcon() {
   )
 }
 
-function PlusIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <path d="M8 3.25V12.75M3.25 8H12.75" strokeLinecap="round" />
-    </svg>
-  )
-}
-
 function ArrowUpIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -276,6 +268,17 @@ export default function App() {
       searchInputRef.current?.focus()
     }
   }, [searchOpen])
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 820px)')
+    const onChange = (event) => {
+      if (event.matches) {
+        setSidebarOpen(false)
+      }
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -454,16 +457,6 @@ export default function App() {
 
   const composerForm = (
     <form className={`composer-pill ${limitReached ? 'is-locked' : ''}`} onSubmit={handleSubmit}>
-      <button
-        type="button"
-        className="pill-icon-btn"
-        onClick={startNewSession}
-        title="Start a new session"
-        aria-label="New session"
-      >
-        <PlusIcon />
-      </button>
-
       <textarea
         ref={textareaRef}
         rows={1}
@@ -542,16 +535,32 @@ export default function App() {
           </div>
 
           <div className={`sidebar-search-wrap ${searchOpen ? 'is-open' : ''}`}>
-            <input
-              ref={searchInputRef}
-              type="search"
-              className="sidebar-search"
-              placeholder="Filter sessions..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Filter saved sessions"
-              tabIndex={searchOpen ? 0 : -1}
-            />
+            <div className="sidebar-search-field">
+              <input
+                ref={searchInputRef}
+                type="search"
+                className="sidebar-search"
+                placeholder="Filter sessions..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Filter saved sessions"
+                tabIndex={searchOpen ? 0 : -1}
+              />
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  className="sidebar-search-clear"
+                  onClick={() => {
+                    setSearchQuery('')
+                    searchInputRef.current?.focus()
+                  }}
+                  aria-label="Clear search"
+                  title="Clear search"
+                >
+                  <TrashIcon />
+                </button>
+              )}
+            </div>
           </div>
 
           <button
@@ -678,16 +687,18 @@ export default function App() {
               <span className="status-dot" aria-hidden="true" />
               <span>Connected</span>
             </span>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={startNewSession}
-              disabled={waiting}
-              title="New session"
-              aria-label="New session"
-            >
-              <ComposeIcon />
-            </button>
+            {(activeMessages.length > 0 || !sidebarOpen) && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={startNewSession}
+                disabled={waiting}
+                title="New session"
+                aria-label="New session"
+              >
+                <ComposeIcon />
+              </button>
+            )}
           </div>
         </header>
 
@@ -698,7 +709,7 @@ export default function App() {
                 <SadaMark size={15} />
                 <span>Sada</span>
                 <span className="eyebrow-sep" aria-hidden="true">·</span>
-                <span className="mono">{MODEL_LABEL}</span>
+                <span>Personal AI</span>
               </div>
 
               <h1 className="hero-title hero-anim-1">Where should we begin?</h1>
