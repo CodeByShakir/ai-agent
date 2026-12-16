@@ -1,9 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+const STORAGE_KEY = 'ai_agent_sessions_v1'
+const MODEL_LABEL = 'gemini-3.5-flash-lite'
 
 const STARTER_PROMPTS = [
-  'Explain FastAPI in 3 sentences',
-  'What files are in this folder?',
-  'Write a Python palindrome check',
+  {
+    id: 'fastapi',
+    text: 'Explain FastAPI in 3 sentences',
+    icon: 'book',
+  },
+  {
+    id: 'files',
+    text: 'What files are in this folder?',
+    icon: 'folder',
+  },
+  {
+    id: 'palindrome',
+    text: 'Write a Python palindrome check',
+    icon: 'code',
+  },
 ]
 
 // Sends one message to our own server, which talks to the model.
@@ -20,6 +35,30 @@ async function askAgent(message) {
   return body.reply
 }
 
+function loadSessions() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function saveSessions(sessions) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions))
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
+
+function makeTitle(prompt) {
+  const singleLine = prompt.replace(/\s+/g, ' ').trim()
+  return singleLine.length > 38 ? `${singleLine.slice(0, 38)}…` : singleLine
+}
+
 function formatTime(date) {
   return date.toLocaleTimeString([], {
     hour: '2-digit',
@@ -28,24 +67,61 @@ function formatTime(date) {
   })
 }
 
-function SparkIcon({ className = '' }) {
+function GeminiStarIcon({ size = 18, className = '' }) {
   return (
     <svg
       className={className}
-      width="18"
-      height="18"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
-      fill="currentColor"
+      fill="none"
       aria-hidden="true"
     >
-      <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+      <defs>
+        <linearGradient id="gemini-star-grad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#6ea8fe" />
+          <stop offset="52%" stopColor="#8ab4f8" />
+          <stop offset="100%" stopColor="#7cd4b8" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12 2L14.45 9.55L22 12L14.45 14.45L12 22L9.55 14.45L2 12L9.55 9.55L12 2Z"
+        fill="url(#gemini-star-grad)"
+      />
     </svg>
   )
 }
 
-function NewChatIcon() {
+function SearchIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <circle cx="7.25" cy="7.25" r="4.75" />
+      <path d="M10.8 10.8L13.75 13.75" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function SidebarPanelIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <rect x="2" y="2.5" width="12" height="11" rx="2" />
+      <path d="M6 2.5V13.5" />
+    </svg>
+  )
+}
+
+function ComposeIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <path d="M9.5 3.5H4C3.17 3.5 2.5 4.17 2.5 5V12C2.5 12.83 3.17 13.5 4 13.5H11C11.83 13.5 12.5 12.83 12.5 12V6.5" strokeLinecap="round" />
+      <path d="M7.5 8.5L13.5 2.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function PlusIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
       <path d="M8 3.25V12.75M3.25 8H12.75" strokeLinecap="round" />
     </svg>
   )
@@ -53,9 +129,27 @@ function NewChatIcon() {
 
 function ArrowUpIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-      <path d="M9 14V4" strokeLinecap="round" />
-      <path d="M4.75 8.25L9 4L13.25 8.25" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+      <path d="M8 12.5V3.5" strokeLinecap="round" />
+      <path d="M4.5 7L8 3.5L11.5 7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+      <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function InfoIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 7.25V11" strokeLinecap="round" />
+      <circle cx="8" cy="5.2" r="0.65" fill="currentColor" stroke="none" />
     </svg>
   )
 }
@@ -87,20 +181,73 @@ function AlertIcon() {
   )
 }
 
+function SuggestionIcon({ type }) {
+  if (type === 'folder') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" aria-hidden="true">
+        <path d="M2 4.5C2 3.67 2.67 3 3.5 3H6.2L7.6 4.5H12.5C13.33 4.5 14 5.17 14 6V11.5C14 12.33 13.33 13 12.5 13H3.5C2.67 13 2 12.33 2 11.5V4.5Z" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  if (type === 'code') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" aria-hidden="true">
+        <path d="M5.5 5L2.5 8L5.5 11M10.5 5L13.5 8L10.5 11M9 3.75L7 12.25" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" aria-hidden="true">
+      <path d="M2.5 3.5H6.5C7.33 3.5 8 4.17 8 5V12.5C8 11.95 7.55 11.5 7 11.5H2.5V3.5Z" strokeLinejoin="round" />
+      <path d="M13.5 3.5H9.5C8.67 3.5 8 4.17 8 5V12.5C8 11.95 8.45 11.5 9 11.5H13.5V3.5Z" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export default function App() {
-  const [messages, setMessages] = useState([])
+  const [sessions, setSessions] = useState(loadSessions)
+  const [activeSessionId, setActiveSessionId] = useState(null)
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 820 : true
+  )
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [infoOpen, setInfoOpen] = useState(false)
+
   const [draft, setDraft] = useState('')
   const [waiting, setWaiting] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
 
   const threadEndRef = useRef(null)
   const textareaRef = useRef(null)
+  const searchInputRef = useRef(null)
   const copyTimerRef = useRef(null)
-  const nextIdRef = useRef(1)
+
+  const activeSession = useMemo(
+    () => sessions.find((s) => s.id === activeSessionId) ?? null,
+    [sessions, activeSessionId]
+  )
+  const activeMessages = activeSession?.messages ?? []
+
+  const filteredSessions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return sessions
+    return sessions.filter((s) => s.title.toLowerCase().includes(q))
+  }, [sessions, searchQuery])
+
+  useEffect(() => {
+    saveSessions(sessions)
+  }, [sessions])
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [messages, waiting])
+  }, [activeMessages.length, waiting])
+
+  useEffect(() => {
+    if (searchOpen) {
+      searchInputRef.current?.focus()
+    }
+  }, [searchOpen])
 
   useEffect(() => {
     return () => {
@@ -113,22 +260,73 @@ export default function App() {
   function resizeTextarea(el) {
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`
+    el.style.height = `${Math.min(el.scrollHeight, 168)}px`
   }
 
-  function addMessage(role, text) {
-    const id = nextIdRef.current++
-    setMessages((current) => [
-      ...current,
-      { id, role, text, timestamp: formatTime(new Date()) },
-    ])
+  function startNewChat() {
+    if (waiting) return
+    setActiveSessionId(null)
+    setDraft('')
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto'
+    }
+    if (typeof window !== 'undefined' && window.innerWidth <= 820) {
+      setSidebarOpen(false)
+    }
+    setTimeout(() => textareaRef.current?.focus(), 40)
+  }
+
+  function selectSession(id) {
+    if (waiting) return
+    setActiveSessionId(id)
+    if (typeof window !== 'undefined' && window.innerWidth <= 820) {
+      setSidebarOpen(false)
+    }
+  }
+
+  function deleteSession(event, id) {
+    event.stopPropagation()
+    if (waiting && id === activeSessionId) return
+    setSessions((prev) => prev.filter((s) => s.id !== id))
+    if (activeSessionId === id) {
+      setActiveSessionId(null)
+    }
   }
 
   async function sendMessage(rawText) {
     const message = rawText.trim()
     if (!message || waiting) return
 
-    addMessage('user', message)
+    const now = Date.now()
+    const timeLabel = formatTime(new Date())
+    const userMsg = {
+      id: `u-${now}`,
+      role: 'user',
+      text: message,
+      timestamp: timeLabel,
+    }
+
+    let targetId = activeSessionId
+    if (!targetId) {
+      targetId = `chat-${now}`
+      const newSession = {
+        id: targetId,
+        title: makeTitle(message),
+        updatedAt: now,
+        messages: [userMsg],
+      }
+      setSessions((prev) => [newSession, ...prev])
+      setActiveSessionId(targetId)
+    } else {
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === targetId
+            ? { ...s, updatedAt: now, messages: [...s.messages, userMsg] }
+            : s
+        )
+      )
+    }
+
     setDraft('')
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
@@ -137,12 +335,36 @@ export default function App() {
 
     try {
       const reply = await askAgent(message)
-      addMessage('agent', reply)
+      const agentMsg = {
+        id: `a-${Date.now()}`,
+        role: 'agent',
+        text: reply,
+        timestamp: formatTime(new Date()),
+      }
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === targetId
+            ? { ...s, updatedAt: Date.now(), messages: [...s.messages, agentMsg] }
+            : s
+        )
+      )
     } catch (error) {
-      addMessage('error', error.message)
+      const errMsg = {
+        id: `e-${Date.now()}`,
+        role: 'error',
+        text: error.message,
+        timestamp: formatTime(new Date()),
+      }
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === targetId
+            ? { ...s, updatedAt: Date.now(), messages: [...s.messages, errMsg] }
+            : s
+        )
+      )
     } finally {
       setWaiting(false)
-      textareaRef.current?.focus()
+      setTimeout(() => textareaRef.current?.focus(), 20)
     }
   }
 
@@ -172,160 +394,347 @@ export default function App() {
       }
       copyTimerRef.current = setTimeout(() => setCopiedId(null), 1500)
     } catch {
-      // Clipboard write may fail if document is not focused or permission denied.
+      // Clipboard write may fail if document is not focused.
     }
-  }
-
-  function handleNewChat() {
-    if (waiting) return
-    setMessages([])
-    setCopiedId(null)
-    textareaRef.current?.focus()
   }
 
   const canSend = draft.trim().length > 0 && !waiting
 
-  return (
-    <div className="chat-shell">
-      <header className="topbar">
-        <div className="topbar-left">
-          <h1 className="brand-title">AI agent</h1>
-          <span className="model-tag mono">gemini-3.5-flash-lite</span>
-        </div>
+  const composerForm = (
+    <form className="composer-pill" onSubmit={handleSubmit}>
+      <button
+        type="button"
+        className="pill-icon-btn"
+        onClick={startNewChat}
+        title="Start a new chat"
+        aria-label="New chat"
+      >
+        <PlusIcon />
+      </button>
 
-        <div className="topbar-right">
-          {messages.length > 0 && (
+      <textarea
+        ref={textareaRef}
+        rows={1}
+        className="composer-textarea"
+        aria-label="Ask anything"
+        placeholder="Ask anything..."
+        value={draft}
+        onChange={handleDraftChange}
+        onKeyDown={handleKeyDown}
+        autoFocus
+      />
+
+      <div className="composer-right">
+        <span className="model-tag mono" title="Configured backend model">
+          {MODEL_LABEL}
+        </span>
+        <button
+          type="submit"
+          className="send-circle"
+          disabled={!canSend}
+          aria-label="Send message"
+        >
+          <ArrowUpIcon />
+        </button>
+      </div>
+    </form>
+  )
+
+  return (
+    <div className={`app-layout ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
+      {sidebarOpen && (
+        <div
+          className="mobile-backdrop"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside className="sidebar" aria-label="Chat history">
+        <div className="sidebar-inner">
+          <div className="sidebar-header">
             <button
               type="button"
-              className="new-chat-btn"
-              onClick={handleNewChat}
+              className="brand-btn"
+              onClick={startNewChat}
+              title="AI agent"
+            >
+              <GeminiStarIcon size={20} />
+              <span className="brand-name">AI agent</span>
+            </button>
+
+            <div className="sidebar-controls">
+              <button
+                type="button"
+                className={`icon-btn ${searchOpen ? 'is-active' : ''}`}
+                onClick={() => {
+                  setSearchOpen((open) => !open)
+                  if (searchOpen) setSearchQuery('')
+                }}
+                title="Search chats"
+                aria-label="Search chats"
+              >
+                <SearchIcon />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setSidebarOpen(false)}
+                title="Collapse sidebar"
+                aria-label="Collapse sidebar"
+              >
+                <SidebarPanelIcon />
+              </button>
+            </div>
+          </div>
+
+          <div className={`sidebar-search-wrap ${searchOpen ? 'is-open' : ''}`}>
+            <input
+              ref={searchInputRef}
+              type="search"
+              className="sidebar-search"
+              placeholder="Filter chats..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Filter saved chats"
+              tabIndex={searchOpen ? 0 : -1}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="new-chat-pill"
+            onClick={startNewChat}
+            disabled={waiting}
+          >
+            <ComposeIcon />
+            <span>New chat</span>
+          </button>
+
+          <div className="sidebar-section-head">
+            <span>All</span>
+            <span className="mono">{filteredSessions.length}</span>
+          </div>
+
+          <nav className="session-list" aria-label="Recent conversations">
+            {filteredSessions.length === 0 ? (
+              <p className="session-empty">
+                {searchQuery.trim() ? 'No matching chats' : 'No conversations yet'}
+              </p>
+            ) : (
+              filteredSessions.map((session) => {
+                const isActive = session.id === activeSessionId
+                return (
+                  <div
+                    key={session.id}
+                    className={`session-row ${isActive ? 'is-active' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="session-select"
+                      onClick={() => selectSession(session.id)}
+                      title={session.title}
+                    >
+                      <span className="session-title">{session.title}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="session-delete"
+                      onClick={(e) => deleteSession(e, session.id)}
+                      aria-label={`Delete ${session.title}`}
+                      title="Delete chat"
+                    >
+                      <TrashIcon />
+                    </button>
+                  </div>
+                )
+              })
+            )}
+          </nav>
+
+          <div className="sidebar-footer">
+            {infoOpen && (
+              <div className="info-popover">
+                <div className="info-row">
+                  <span>Endpoint</span>
+                  <span className="mono">POST /api/chat</span>
+                </div>
+                <div className="info-row">
+                  <span>Mode</span>
+                  <span>Single-turn · Stateless</span>
+                </div>
+              </div>
+            )}
+            <div className="profile-row">
+              <div className="profile-meta">
+                <div className="avatar-badge" aria-hidden="true">
+                  SA
+                </div>
+                <div className="profile-text">
+                  <span className="profile-name">Shakir Aziz</span>
+                  <span className="profile-sub">FastAPI · Local</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className={`icon-btn ${infoOpen ? 'is-active' : ''}`}
+                onClick={() => setInfoOpen((open) => !open)}
+                title="Connection info"
+                aria-label="Connection info"
+              >
+                <InfoIcon />
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div className="stage">
+        <div className="stage-glow" aria-hidden="true" />
+
+        <header className="stage-topbar">
+          <div className="stage-topbar-left">
+            <button
+              type="button"
+              className={`icon-btn sidebar-expand-btn ${sidebarOpen ? 'hide-on-desktop' : ''}`}
+              onClick={() => setSidebarOpen(true)}
+              title="Open sidebar"
+              aria-label="Open sidebar"
+            >
+              <SidebarPanelIcon />
+            </button>
+            {!sidebarOpen && (
+              <span className="stage-brand">
+                <GeminiStarIcon size={17} />
+                <span>AI agent</span>
+              </span>
+            )}
+          </div>
+
+          <div className="stage-topbar-right">
+            <span className="status-pill">
+              <span className="status-dot" aria-hidden="true" />
+              <span>Local API</span>
+            </span>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={startNewChat}
               disabled={waiting}
+              title="New chat"
               aria-label="New chat"
             >
-              <NewChatIcon />
-              <span>New chat</span>
+              <ComposeIcon />
             </button>
-          )}
-        </div>
-      </header>
+          </div>
+        </header>
 
-      <main className="thread-scroll" aria-live="polite">
-        <div className="thread-inner">
-          {messages.length === 0 ? (
-            <section className="welcome">
-              <h2 className="welcome-heading">What can I help with?</h2>
-              <p className="welcome-sub">
-                Connected to your local FastAPI + Gemini backend
-              </p>
+        {activeMessages.length === 0 ? (
+          <main className="hero-stage" aria-live="polite">
+            <div className="hero-center">
+              <h1 className="hero-title hero-anim-1">Where should we start?</h1>
 
-              <div className="prompt-chips">
-                {STARTER_PROMPTS.map((prompt) => (
+              <div className="hero-composer hero-anim-2">{composerForm}</div>
+
+              <div className="mode-pills hero-anim-3">
+                <span className="mode-pill is-active">Chat</span>
+                <span className="mode-pill">Stateless · 1 turn</span>
+              </div>
+
+              <div className="suggestion-list hero-anim-4">
+                {STARTER_PROMPTS.map((item) => (
                   <button
-                    key={prompt}
+                    key={item.id}
                     type="button"
-                    className="prompt-chip"
-                    onClick={() => sendMessage(prompt)}
+                    className="suggestion-item"
+                    onClick={() => sendMessage(item.text)}
                     disabled={waiting}
                   >
-                    {prompt}
+                    <span className="suggestion-icon">
+                      <SuggestionIcon type={item.icon} />
+                    </span>
+                    <span>{item.text}</span>
                   </button>
                 ))}
               </div>
-            </section>
-          ) : (
-            <div className="message-stream">
-              {messages.map((msg) => {
-                if (msg.role === 'user') {
-                  return (
-                    <div key={msg.id} className="turn-user">
-                      <div className="user-pill">{msg.text}</div>
-                    </div>
-                  )
-                }
-
-                if (msg.role === 'error') {
-                  return (
-                    <div key={msg.id} className="turn-error" role="alert">
-                      <span className="error-icon">
-                        <AlertIcon />
-                      </span>
-                      <div className="error-body">
-                        <p className="error-text">{msg.text}</p>
-                        <span className="turn-time mono">{msg.timestamp}</span>
-                      </div>
-                    </div>
-                  )
-                }
-
-                const isCopied = copiedId === msg.id
-                return (
-                  <article key={msg.id} className="turn-agent">
-                    <div className="agent-avatar" aria-hidden="true">
-                      <SparkIcon />
-                    </div>
-                    <div className="agent-content">
-                      <p className="agent-prose">{msg.text}</p>
-                      <div className="agent-actions">
-                        <button
-                          type="button"
-                          className={`copy-btn ${isCopied ? 'copied' : ''}`}
-                          onClick={() => handleCopy(msg.id, msg.text)}
-                          aria-label="Copy response"
-                        >
-                          {isCopied ? <CheckIcon /> : <CopyIcon />}
-                          <span>{isCopied ? 'Copied' : 'Copy'}</span>
-                        </button>
-                        <span className="turn-time mono">{msg.timestamp}</span>
-                      </div>
-                    </div>
-                  </article>
-                )
-              })}
-
-              {waiting && (
-                <div className="turn-waiting" aria-label="Thinking">
-                  <div className="agent-avatar waiting-pulse" aria-hidden="true">
-                    <SparkIcon />
-                  </div>
-                  <span className="waiting-label">Thinking…</span>
-                </div>
-              )}
-
-              <div ref={threadEndRef} />
             </div>
-          )}
-        </div>
-      </main>
+          </main>
+        ) : (
+          <>
+            <main className="thread-scroll" aria-live="polite">
+              <div className="thread-inner">
+                {activeMessages.map((msg) => {
+                  if (msg.role === 'user') {
+                    return (
+                      <div key={msg.id} className="turn-user">
+                        <div className="user-pill">{msg.text}</div>
+                      </div>
+                    )
+                  }
 
-      <footer className="composer-area">
-        <div className="composer-wrap">
-          <form className="composer-pill" onSubmit={handleSubmit}>
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              className="composer-textarea"
-              aria-label="Ask anything"
-              placeholder="Ask anything"
-              value={draft}
-              onChange={handleDraftChange}
-              onKeyDown={handleKeyDown}
-              autoFocus
-            />
-            <button
-              type="submit"
-              className="send-circle"
-              disabled={!canSend}
-              aria-label="Send message"
-            >
-              <ArrowUpIcon />
-            </button>
-          </form>
+                  if (msg.role === 'error') {
+                    return (
+                      <div key={msg.id} className="turn-error" role="alert">
+                        <span className="error-icon">
+                          <AlertIcon />
+                        </span>
+                        <div className="error-body">
+                          <p className="error-text">{msg.text}</p>
+                          <span className="turn-time mono">{msg.timestamp}</span>
+                        </div>
+                      </div>
+                    )
+                  }
 
-          <p className="composer-caption">
-            Stateless single-turn chat · Enter to send, Shift+Enter for a new line
-          </p>
-        </div>
-      </footer>
+                  const isCopied = copiedId === msg.id
+                  return (
+                    <article key={msg.id} className="turn-agent">
+                      <div className="agent-avatar" aria-hidden="true">
+                        <GeminiStarIcon size={20} />
+                      </div>
+                      <div className="agent-content">
+                        <p className="agent-prose">{msg.text}</p>
+                        <div className="agent-actions">
+                          <button
+                            type="button"
+                            className={`copy-btn ${isCopied ? 'copied' : ''}`}
+                            onClick={() => handleCopy(msg.id, msg.text)}
+                            aria-label="Copy response"
+                          >
+                            {isCopied ? <CheckIcon /> : <CopyIcon />}
+                            <span>{isCopied ? 'Copied' : 'Copy'}</span>
+                          </button>
+                          <span className="turn-time mono">{msg.timestamp}</span>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                })}
+
+                {waiting && (
+                  <div className="turn-waiting" aria-label="Thinking">
+                    <div className="agent-avatar thinking-star" aria-hidden="true">
+                      <GeminiStarIcon size={20} />
+                    </div>
+                    <span className="waiting-label">Thinking…</span>
+                  </div>
+                )}
+
+                <div ref={threadEndRef} />
+              </div>
+            </main>
+
+            <footer className="thread-composer-dock">
+              <div className="thread-composer-inner">
+                {composerForm}
+                <p className="composer-caption">
+                  Enter to send · Shift + Enter for a new line
+                </p>
+              </div>
+            </footer>
+          </>
+        )}
+      </div>
     </div>
   )
 }
