@@ -24,5 +24,13 @@ def chat(request: ChatRequest) -> ChatResponse:
 # Any error we didn't expect ends up here. The details go to the terminal.
 @app.exception_handler(Exception)
 def unexpected_error(request: Request, error: Exception) -> JSONResponse:
+    error_text = str(error)
+    if getattr(error, "code", None) == 429 or "429" in error_text or "RESOURCE_EXHAUSTED" in error_text:
+        return JSONResponse(
+            status_code=429,
+            content={
+                "error": "Your demo limit is over. The free Gemini API quota has been reached — please try again later."
+            },
+        )
     message = "Something went wrong. Look in the server terminal."
     return JSONResponse(status_code=500, content={"error": message})
