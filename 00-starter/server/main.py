@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from agent.run import run_agent
+from agent.run import run_llm
 
 app = FastAPI()
 
@@ -18,7 +18,7 @@ class ChatResponse(BaseModel):
 # The page sends a message. We run the agent and send back its reply.
 @app.post("/api/chat")
 def chat(request: ChatRequest) -> ChatResponse:
-    return ChatResponse(reply=run_agent(request.message))
+    return ChatResponse(reply=run_llm(request.message))
 
 
 # Any error we didn't expect ends up here. The details go to the terminal.
