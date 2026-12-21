@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 const STORAGE_KEY = 'sada_sessions_v1'
 const LEGACY_STORAGE_KEY = 'ai_agent_sessions_v1'
-const DEMO_COUNT_KEY = 'sada_demo_count_v1'
-const DEMO_LIMIT = 5
 const MODEL_LABEL = 'gemini-3.5-flash-lite'
 
 const STARTER_PROMPTS = [
@@ -33,28 +31,9 @@ async function askAgent(message) {
   })
   const body = await response.json().catch(() => ({}))
   if (!response.ok) {
-    const error = new Error(body.error ?? 'The server did not answer. Is it running?')
-    error.isLimitReached = response.status === 429
-    throw error
+    throw new Error(body.error ?? 'The server did not answer. Is it running?')
   }
   return body.reply
-}
-
-function loadDemoCount() {
-  try {
-    const raw = Number(localStorage.getItem(DEMO_COUNT_KEY) ?? '0')
-    return Number.isFinite(raw) && raw > 0 ? Math.min(DEMO_LIMIT, Math.floor(raw)) : 0
-  } catch {
-    return 0
-  }
-}
-
-function saveDemoCount(count) {
-  try {
-    localStorage.setItem(DEMO_COUNT_KEY, String(count))
-  } catch {
-    // Ignore storage quota / privacy mode errors.
-  }
 }
 
 function loadSessions() {
@@ -228,11 +207,6 @@ export default function App() {
   const [draft, setDraft] = useState('')
   const [waiting, setWaiting] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
-  const [demoCount, setDemoCount] = useState(loadDemoCount)
-  const [quotaExhausted, setQuotaExhausted] = useState(false)
-
-  const remaining = Math.max(0, DEMO_LIMIT - demoCount)
-  const limitReached = remaining === 0 || quotaExhausted
 
   const threadEndRef = useRef(null)
   const textareaRef = useRef(null)
@@ -254,10 +228,6 @@ export default function App() {
   useEffect(() => {
     saveSessions(sessions)
   }, [sessions])
-
-  useEffect(() => {
-    saveDemoCount(demoCount)
-  }, [demoCount])
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -326,9 +296,7 @@ export default function App() {
 
   async function sendMessage(rawText) {
     const message = rawText.trim()
-    if (!message || waiting || limitReached) return
-
-    setDemoCount((prev) => Math.min(DEMO_LIMIT, prev + 1))
+    if (!message || waiting) return
 
     const now = Date.now()
     const timeLabel = formatTime(new Date())
@@ -385,9 +353,6 @@ export default function App() {
         )
       )
     } catch (error) {
-      if (error.isLimitReached) {
-        setQuotaExhausted(true)
-      }
       const errMsg = {
         id: `e-${Date.now()}`,
         role: 'error',
@@ -437,37 +402,20 @@ export default function App() {
     }
   }
 
-  const canSend = draft.trim().length > 0 && !waiting && !limitReached
-
-  const demoLimitBanner = limitReached ? (
-    <div className="demo-limit-banner" role="status">
-      <span className="demo-limit-icon">
-        <AlertIcon />
-      </span>
-      <div className="demo-limit-text">
-        <strong>Your demo limit is over</strong>
-        <span>
-          {quotaExhausted
-            ? 'The free Gemini API quota has been reached — please try again later.'
-            : `You have reached the ${DEMO_LIMIT}-message demo limit on this free Gemini API tier.`}
-        </span>
-      </div>
-    </div>
-  ) : null
+  const canSend = draft.trim().length > 0 && !waiting
 
   const composerForm = (
-    <form className={`composer-pill ${limitReached ? 'is-locked' : ''}`} onSubmit={handleSubmit}>
+    <form className="composer-pill" onSubmit={handleSubmit}>
       <textarea
         ref={textareaRef}
         rows={1}
         className="composer-textarea"
         aria-label="Ask Sada anything"
-        placeholder={limitReached ? 'Your demo limit is over' : 'Ask Sada anything...'}
+        placeholder="Ask Sada anything..."
         value={draft}
         onChange={handleDraftChange}
         onKeyDown={handleKeyDown}
-        disabled={limitReached}
-        autoFocus={!limitReached}
+        autoFocus
       />
 
       <div className="composer-right">
@@ -629,10 +577,6 @@ export default function App() {
                   <span>Mode</span>
                   <span>Stateless · 1 turn</span>
                 </div>
-                <div className="info-row">
-                  <span>Demo</span>
-                  <span className="mono">{remaining}/{DEMO_LIMIT} left</span>
-                </div>
               </div>
             )}
             <div className="profile-row">
@@ -714,17 +658,11 @@ export default function App() {
 
               <h1 className="hero-title hero-anim-1">Where should we begin?</h1>
 
-              {demoLimitBanner && (
-                <div className="hero-limit-wrap hero-anim-2">{demoLimitBanner}</div>
-              )}
-
               <div className="hero-composer hero-anim-2">{composerForm}</div>
 
               <div className="mode-pills hero-anim-3">
                 <span className="mode-pill is-active">Direct</span>
-                <span className="mode-pill">
-                  {limitReached ? 'Demo limit reached' : `${remaining} of ${DEMO_LIMIT} demo tries left`}
-                </span>
+                <span className="mode-pill">Stateless · 1 turn</span>
               </div>
 
               <div className="suggestion-list hero-anim-4">
@@ -734,7 +672,7 @@ export default function App() {
                     type="button"
                     className="suggestion-item"
                     onClick={() => sendMessage(item.text)}
-                    disabled={waiting || limitReached}
+                    disabled={waiting}
                   >
                     <span className="suggestion-icon">
                       <SuggestionIcon type={item.icon} />
@@ -818,12 +756,9 @@ export default function App() {
 
             <footer className="thread-composer-dock">
               <div className="thread-composer-inner">
-                {demoLimitBanner}
                 {composerForm}
                 <p className="composer-caption">
-                  {limitReached
-                    ? 'Your demo limit is over'
-                    : `${remaining} of ${DEMO_LIMIT} demo messages remaining · Enter to send`}
+                  Enter to send · Shift + Enter for newline
                 </p>
               </div>
             </footer>
