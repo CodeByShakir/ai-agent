@@ -11,6 +11,7 @@ The code for week 8 of the FDE Program. We build an AI agent in Python, one lect
 | `02-tool-calling` | Lecture 2 finished: the agent has a tool (the date and time). The model asks for it, we run it and send back the result, once. |
 | `03-single-turn-evals` | Lecture 3 finished: evals that check which tools the model picks, and tracing with Laminar. |
 | `04-the-agent-loop` | Lecture 4 finished: the agent loops until the model stops asking for tools, and the page shows the answer as it is written. |
+| `05-multi-turn-evals` | Lecture 5 finished: the agent remembers the conversation, and evals test whole tasks, with a second model as the judge. |
 
 Each folder is a complete project that runs on its own.
 
@@ -54,12 +55,14 @@ From lecture 3, in a lecture folder:
 npm run eval
 ```
 
-Each case sends one message to the model, with tools it can see but that never run, and scores which tools it asked for. Without a Laminar key the scores print in the terminal. With one, they go to your Laminar dashboard.
+Each single-turn case sends one message to the model, with tools it can see but that never run, and scores which tools it asked for. From lecture 5, whole-task cases run the full agent loop with mocked tools, and a second model marks the answer. Without a Laminar key the scores print in the terminal. With one, they go to your Laminar dashboard.
+
+On Gemini's free tier, `gemini-3.5-flash-lite` allows 15 requests a minute, so the evals run two cases at a time and wait when they hit the limit. A full run takes a few minutes.
 
 ## Start a new lecture
 
 Copy the last finished folder without its installed packages, then run `uv sync` and `npm install` in the copy:
 
 ```bash
-rsync -a --exclude node_modules --exclude .venv --exclude __pycache__ --exclude dist 04-the-agent-loop/ 05-your-topic/
+rsync -a --exclude node_modules --exclude .venv --exclude __pycache__ --exclude dist 05-multi-turn-evals/ 06-your-topic/
 ```
