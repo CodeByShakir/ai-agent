@@ -11,6 +11,8 @@ The code for week 8 of the FDE Program. We build an AI agent in Python, one lect
 | `02-tool-calling` | Lecture 2 finished: the agent has a tool (the date and time). The model asks for it, we run it and send back the result, once. |
 | `03-single-turn-evals` | Lecture 3 finished: evals that check which tools the model picks, and tracing with Laminar. |
 | `04-the-agent-loop` | Lecture 4 finished: the agent loops until the model stops asking for tools, and the page shows the answer as it is written. |
+| `05-multi-turn-evals` | Lecture 5 finished: the agent remembers the conversation, and evals test whole tasks, with a second model as the judge. |
+| `06-file-tools` | Lecture 6 finished: the agent lists, reads and writes real files, but only inside its `workspace/` folder. Unit tests check that it can't get out. |
 
 Each folder is a complete project that runs on its own.
 
@@ -42,6 +44,8 @@ Stop it with **Ctrl+C**. Run one folder at a time, because they all use the same
 | `server/main.py` | The server, in FastAPI. It receives a message from the page and runs the agent. |
 | `server/agent/` | The agent. This is the part that changes in each lecture. |
 | `server/agent/tools/` | From lecture 2: the tools the agent can use. |
+| `workspace/` | From lecture 6: the only folder the agent's file tools can touch. |
+| `tests/` | From lecture 6: unit tests for the tools. Run them with `npm test`. They don't call the model. |
 | `evals/` | From lecture 3: test cases in `evals/data/`, and the code that runs and scores them. |
 
 The API key stays on the server. Never use it in `src/`: everything there is sent to the browser, where anyone can read it.
@@ -54,12 +58,14 @@ From lecture 3, in a lecture folder:
 npm run eval
 ```
 
-Each case sends one message to the model, with tools it can see but that never run, and scores which tools it asked for. Without a Laminar key the scores print in the terminal. With one, they go to your Laminar dashboard.
+Each single-turn case sends one message to the model, with tools it can see but that never run, and scores which tools it asked for. From lecture 5, whole-task cases run the full agent loop with mocked tools, and a second model marks the answer. Without a Laminar key the scores print in the terminal. With one, they go to your Laminar dashboard.
+
+On Gemini's free tier, `gemini-3.5-flash-lite` allows 15 requests a minute, so the evals run two cases at a time and wait when they hit the limit. A full run takes a few minutes.
 
 ## Start a new lecture
 
 Copy the last finished folder without its installed packages, then run `uv sync` and `npm install` in the copy:
 
 ```bash
-rsync -a --exclude node_modules --exclude .venv --exclude __pycache__ --exclude dist 04-the-agent-loop/ 05-your-topic/
+rsync -a --exclude node_modules --exclude .venv --exclude __pycache__ --exclude dist 06-file-tools/ 07-your-topic/
 ```
