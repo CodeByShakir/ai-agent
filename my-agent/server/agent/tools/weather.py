@@ -2,9 +2,8 @@ import json
 import urllib.parse
 import urllib.request
 
-from pydantic import BaseModel, Field
-
 from agent.tools.tool import Tool
+from pydantic import BaseModel, Field
 
 WMO_CONDITIONS = {
     0: "Clear sky",
@@ -63,7 +62,9 @@ def get_weather(args: WeatherArgs) -> str:
     place = results[0]
     lat = place["latitude"]
     lon = place["longitude"]
-    label = ", ".join(part for part in [place.get("name"), place.get("country")] if part)
+    label = ", ".join(
+        part for part in [place.get("name"), place.get("country")] if part
+    )
 
     weather_query = urllib.parse.urlencode(
         {
@@ -78,7 +79,9 @@ def get_weather(args: WeatherArgs) -> str:
     temp = current["temperature_2m"]
     humidity = current["relative_humidity_2m"]
     wind = current["wind_speed_10m"]
-    condition = WMO_CONDITIONS.get(current["weather_code"], f"Code {current['weather_code']}")
+    condition = WMO_CONDITIONS.get(
+        current["weather_code"], f"Code {current['weather_code']}"
+    )
 
     return f"{label}: {temp}°C, {condition}, humidity {humidity}%, wind {wind} km/h"
 

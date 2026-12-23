@@ -5,12 +5,11 @@ import traceback
 from collections.abc import Iterator
 from typing import Any, Literal
 
+from agent.callbacks import AgentCallbacks
+from agent.run import run_agent
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
-
-from agent.callbacks import AgentCallbacks
-from agent.run import run_agent
 
 app = FastAPI()
 

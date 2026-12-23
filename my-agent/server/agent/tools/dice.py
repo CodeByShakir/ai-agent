@@ -1,8 +1,7 @@
 import random
 
-from pydantic import BaseModel, Field
-
 from agent.tools.tool import Tool
+from pydantic import BaseModel, Field
 
 
 class DiceArgs(BaseModel):

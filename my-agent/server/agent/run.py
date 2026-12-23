@@ -35,7 +35,10 @@ if os.environ.get("LMNR_PROJECT_API_KEY"):
 # give up, so the page shows an error instead of waiting forever. The timeout
 # is in ms, the delay in seconds.
 client = genai.Client(
-    http_options={"timeout": 30_000, "retry_options": {"attempts": 4, "initial_delay": 10}}
+    http_options={
+        "timeout": 30_000,
+        "retry_options": {"attempts": 4, "initial_delay": 10},
+    }
 )
 
 
@@ -128,7 +131,9 @@ def history_to_steps(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
     steps: list[dict[str, Any]] = []
     for message in history:
         step_type = "user_input" if message["role"] == "user" else "model_output"
-        steps.append({"type": step_type, "content": [{"type": "text", "text": message["text"]}]})
+        steps.append(
+            {"type": step_type, "content": [{"type": "text", "text": message["text"]}]}
+        )
     return steps
 
 
@@ -145,7 +150,9 @@ def run_agent(
     # The conversation so far, as a list of steps: the earlier messages, then
     # this one. Tool calls from earlier turns aren't kept, only what was said.
     steps = history_to_steps(history or [])
-    steps.append({"type": "user_input", "content": [{"type": "text", "text": user_message}]})
+    steps.append(
+        {"type": "user_input", "content": [{"type": "text", "text": user_message}]}
+    )
     answer = ""
 
     for _ in range(MAX_ROUNDS):

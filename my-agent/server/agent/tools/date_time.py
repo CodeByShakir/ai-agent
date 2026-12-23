@@ -1,8 +1,7 @@
 from datetime import datetime
 
-from pydantic import BaseModel
-
 from agent.tools.tool import Tool
+from pydantic import BaseModel
 
 
 class NoArgs(BaseModel):
