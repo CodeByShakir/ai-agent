@@ -3,7 +3,7 @@ import queue
 import threading
 import traceback
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -15,8 +15,14 @@ from agent.run import run_agent
 app = FastAPI()
 
 
+class HistoryMessage(BaseModel):
+    role: Literal["user", "agent"]
+    text: str
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
+    history: list[HistoryMessage] = []  # the conversation so far, oldest first
 
 
 def _error_message(error: Exception) -> tuple[int, str]:
@@ -33,15 +39,15 @@ def _error_message(error: Exception) -> tuple[int, str]:
     return (500, "Something went wrong. Look in the server terminal.")
 
 
-# The page sends a message. We run the agent and stream back what it does, one
-# JSON event per line, so the page can show the answer as it is written:
+# The page sends a message and earlier conversation history. We run the agent
+# and stream back what it does, one JSON event per line:
 #   {"type": "token", "text": "..."}                     a piece of the answer
 #   {"type": "tool_start", "name": "...", "args": {}}    a tool starts
 #   {"type": "tool_end", "name": "...", "result": "..."} a tool is done
 #   {"type": "error", "error": "..."}                    something went wrong
 @app.post("/api/chat")
 def chat(request: ChatRequest) -> StreamingResponse:
-    events: queue.Queue[dict[str, Any] | None] = queue.Queue()  # the agent puts events in, the response takes them out
+    events: queue.Queue[dict[str, Any] | None] = queue.Queue()
 
     callbacks = AgentCallbacks(
         on_token=lambda text: events.put({"type": "token", "text": text}),
@@ -56,7 +62,8 @@ def chat(request: ChatRequest) -> StreamingResponse:
     # The agent runs in its own thread, so we can send events while it works.
     def work() -> None:
         try:
-            run_agent(request.message, callbacks)
+            history = [message.model_dump() for message in request.history]
+            run_agent(request.message, history, callbacks)
         except Exception as error:
             traceback.print_exc()  # the details go to the terminal
             _, message = _error_message(error)

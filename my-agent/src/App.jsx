@@ -22,13 +22,14 @@ const STARTER_PROMPTS = [
   },
 ]
 
-// Sends one message to our own server, which runs the agent loop. The server
-// streams back one JSON event per line, and we pass each one to onEvent.
-async function askAgent(message, onEvent) {
+// Sends one message (plus prior conversation history) to our own server, which
+// runs the agent loop. The server streams back one JSON event per line, and we
+// pass each one to onEvent as it arrives.
+async function askAgent(message, history, onEvent) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, history }),
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
@@ -322,6 +323,11 @@ export default function App() {
     const message = rawText.trim()
     if (!message || waiting) return
 
+    // Only what was said goes in the history: not tool lines or errors.
+    const history = activeMessages
+      .filter((m) => (m.role === 'user' || m.role === 'agent') && !m.streaming && m.text)
+      .map(({ role, text }) => ({ role, text }))
+
     const now = Date.now()
     const timeLabel = formatTime(new Date())
     const userMsg = {
@@ -400,7 +406,7 @@ export default function App() {
     }
 
     try {
-      await askAgent(message, (event) => {
+      await askAgent(message, history, (event) => {
         if (event.type === 'token') {
           updateAgent((m) => ({ ...m, text: m.text + (event.text ?? '') }))
         } else if (event.type === 'tool_start') {
@@ -661,7 +667,7 @@ export default function App() {
                 </div>
                 <div className="info-row">
                   <span>Mode</span>
-                  <span>Agent loop · Streaming</span>
+                  <span>Memory · Agent loop</span>
                 </div>
               </div>
             )}
@@ -748,7 +754,7 @@ export default function App() {
 
               <div className="mode-pills hero-anim-3">
                 <span className="mode-pill is-active">Direct</span>
-                <span className="mode-pill">Agent loop · Streaming</span>
+                <span className="mode-pill">Memory · Agent loop</span>
               </div>
 
               <div className="suggestion-list hero-anim-4">

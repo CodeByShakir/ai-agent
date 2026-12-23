@@ -4,15 +4,15 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
-from google import genai
-from google.genai import interactions
-from lmnr import Laminar, observe
-
 from agent.callbacks import AgentCallbacks
 from agent.execute_tool import execute_tool
 from agent.prompt import SYSTEM_PROMPT
 from agent.tools import TOOLS
+from agent.tools.tool import Tool
+from dotenv import load_dotenv
+from google import genai
+from google.genai import interactions
+from lmnr import Laminar, observe
 
 MODEL = "gemini-3.5-flash-lite"
 
@@ -30,10 +30,12 @@ load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 if os.environ.get("LMNR_PROJECT_API_KEY"):
     Laminar.initialize()
 
-# Reads the key from there. If the model is overloaded, try twice and then fail,
-# so the page shows an error instead of waiting forever. The timeout is in ms.
+# Reads the key from there. If the model is overloaded, or we hit the free
+# tier's limit of requests per minute, wait 10 seconds, then 20, then 40, then
+# give up, so the page shows an error instead of waiting forever. The timeout
+# is in ms, the delay in seconds.
 client = genai.Client(
-    http_options={"timeout": 30_000, "retry_options": {"attempts": 2}}
+    http_options={"timeout": 30_000, "retry_options": {"attempts": 4, "initial_delay": 10}}
 )
 
 
@@ -43,7 +45,7 @@ client = genai.Client(
 # Returns the new steps and the status: "requires_action" means it wants tools.
 @observe(span_type="LLM")
 def stream_model(
-    steps: list[dict[str, Any]], callbacks: AgentCallbacks
+    steps: list[dict[str, Any]], tools: dict[str, Tool], callbacks: AgentCallbacks
 ) -> tuple[list[dict[str, Any]], str]:
     new_steps: dict[int, dict[str, Any]] = {}  # by their position in the answer
     arguments: dict[int, str] = {}  # a tool call's arguments arrive as JSON text
@@ -53,7 +55,7 @@ def stream_model(
         model=MODEL,
         system_instruction=SYSTEM_PROMPT,
         input=steps,
-        tools=[tool.definition() for tool in TOOLS.values()],
+        tools=[tool.definition() for tool in tools.values()],
         generation_config={"max_output_tokens": 16000},
         store=False,
         stream=True,
@@ -64,13 +66,23 @@ def stream_model(
     for event in stream:
         match event:
             case interactions.StepStart():  # a new step: text, a tool call or a thought
-                new_steps[event.index] = event.step.model_dump(mode="json", exclude_none=True)
+                new_steps[event.index] = event.step.model_dump(
+                    mode="json", exclude_none=True
+                )
             case interactions.StepDelta():  # the next piece of a step
-                add_delta(new_steps[event.index], event.delta, event.index, arguments, callbacks)
+                add_delta(
+                    new_steps[event.index],
+                    event.delta,
+                    event.index,
+                    arguments,
+                    callbacks,
+                )
             case interactions.StepStop():  # a step is complete
                 if event.index in arguments:
                     raw_args = arguments[event.index].strip()
-                    new_steps[event.index]["arguments"] = json.loads(raw_args) if raw_args else {}
+                    new_steps[event.index]["arguments"] = (
+                        json.loads(raw_args) if raw_args else {}
+                    )
             case interactions.InteractionCompletedEvent():
                 status = str(event.interaction.status or "failed")
                 usage = event.interaction.usage
@@ -110,20 +122,34 @@ def add_delta(
             step["signature"] = step.get("signature", "") + (delta.signature or "")
 
 
+# Memory: the earlier messages, turned into steps. The model keeps nothing
+# between requests, so we send the whole conversation every time.
+def history_to_steps(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    steps: list[dict[str, Any]] = []
+    for message in history:
+        step_type = "user_input" if message["role"] == "user" else "model_output"
+        steps.append({"type": step_type, "content": [{"type": "text", "text": message["text"]}]})
+    return steps
+
+
 # The agent loop: ask the model, run the tools it asks for, add their results,
 # and ask again. It ends when the model answers without asking for a tool.
 @observe()
-def run_agent(user_message: str, callbacks: AgentCallbacks | None = None) -> str:
+def run_agent(
+    user_message: str,
+    history: list[dict[str, Any]] | None = None,
+    callbacks: AgentCallbacks | None = None,
+    tools: dict[str, Tool] = TOOLS,
+) -> str:
     callbacks = callbacks or AgentCallbacks()
-    # The conversation so far, as a list of steps. We send all of it each time,
-    # because with store=False the model keeps nothing between calls.
-    steps: list[dict[str, Any]] = [
-        {"type": "user_input", "content": [{"type": "text", "text": user_message}]}
-    ]
+    # The conversation so far, as a list of steps: the earlier messages, then
+    # this one. Tool calls from earlier turns aren't kept, only what was said.
+    steps = history_to_steps(history or [])
+    steps.append({"type": "user_input", "content": [{"type": "text", "text": user_message}]})
     answer = ""
 
     for _ in range(MAX_ROUNDS):
-        new_steps, status = stream_model(steps, callbacks)
+        new_steps, status = stream_model(steps, tools, callbacks)
         steps += new_steps  # keep what the model said, tool requests included
         answer += "".join(
             part["text"]
@@ -143,7 +169,7 @@ def run_agent(user_message: str, callbacks: AgentCallbacks | None = None) -> str
         # because the model can ask for several tools at once.
         for call in calls:
             callbacks.on_tool_call_start(call["name"], call["arguments"])
-            result = execute_tool(call["name"], call["arguments"])
+            result = execute_tool(call["name"], call["arguments"], tools)
             print(f"  tool {call['name']}({call['arguments']}) -> {result}", flush=True)
             callbacks.on_tool_call_end(call["name"], result)
             steps.append(
@@ -155,7 +181,9 @@ def run_agent(user_message: str, callbacks: AgentCallbacks | None = None) -> str
                 }
             )
     else:
-        stopped = f"\n\n(I stopped after {MAX_ROUNDS} rounds of tools without finishing.)"
+        stopped = (
+            f"\n\n(I stopped after {MAX_ROUNDS} rounds of tools without finishing.)"
+        )
         callbacks.on_token(stopped)
         answer += stopped
 

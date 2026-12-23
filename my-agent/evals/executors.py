@@ -1,7 +1,16 @@
+from typing import Any
+
+from google.genai import interactions
 from pydantic import BaseModel, Field
 
+from agent.callbacks import AgentCallbacks
 from agent.prompt import SYSTEM_PROMPT
-from agent.run import MODEL, client
+from agent.run import MODEL, client, run_agent
+from agent.tools.tool import Tool
+
+
+class NoArgs(BaseModel):
+    pass
 
 
 class PathArgs(BaseModel):
@@ -20,6 +29,7 @@ class RunCommandArgs(BaseModel):
 # Mocked tools: the model sees their names, descriptions and arguments, but
 # nothing ever runs. We only check which ones it asks for.
 TOOL_DEFINITIONS: dict[str, tuple[str, type[BaseModel]]] = {
+    "get_date_time": ("Get the current date and time", NoArgs),
     "read_file": ("Read the contents of a file", PathArgs),
     "write_file": ("Write text to a file, creating it if needed", WriteFileArgs),
     "list_files": ("List the files and folders in a folder", PathArgs),
@@ -29,8 +39,8 @@ TOOL_DEFINITIONS: dict[str, tuple[str, type[BaseModel]]] = {
 
 
 # One message in, one answer out: which tools did the model ask for?
-def single_turn_with_mocks(data: dict) -> dict:
-    tools = []
+def single_turn_with_mocks(data: dict[str, Any]) -> dict[str, Any]:
+    tools: list[dict[str, Any]] = []
     for name in data["tools"]:
         description, args = TOOL_DEFINITIONS[name]
         tools.append(
@@ -54,10 +64,40 @@ def single_turn_with_mocks(data: dict) -> dict:
         },
         store=False,
     )
+    if not isinstance(response, interactions.Interaction):
+        raise RuntimeError("Expected a non-streaming Interaction response")
 
-    calls = [step for step in response.steps if step.type == "function_call"]
+    calls = [
+        step for step in (response.steps or []) if isinstance(step, interactions.FunctionCallStep)
+    ]
     return {
         "tool_calls": [{"name": call.name, "arguments": call.arguments} for call in calls],
         "tool_names": [call.name for call in calls],
         "selected_any": bool(calls),
+    }
+
+
+# A whole task: the real agent loop, but every tool is mocked. Each test case
+# says what each tool returns, so the run is the same every time and nothing
+# on your computer changes. We record which tools it called, in order.
+def multi_turn_with_mocks(data: dict[str, Any]) -> dict[str, Any]:
+    tools: dict[str, Tool] = {}
+    for name, result in data["mock_tools"].items():
+        description, args = TOOL_DEFINITIONS[name]
+
+        def make_mock(fixed_result: str):
+            return lambda _args: fixed_result
+
+        tools[name] = Tool(name, description, args, execute=make_mock(result))
+
+    calls: list[dict[str, str]] = []  # every tool call, in order
+    callbacks = AgentCallbacks(
+        on_tool_call_end=lambda name, result: calls.append({"name": name, "result": result})
+    )
+    text = run_agent(data["prompt"], data.get("history"), callbacks, tools)
+
+    return {
+        "text": text,
+        "tool_names": [call["name"] for call in calls],
+        "tool_results": calls,
     }
