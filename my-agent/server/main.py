@@ -22,6 +22,7 @@ class HistoryMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     history: list[HistoryMessage] = []  # the conversation so far, oldest first
+    session_id: str | None = None
 
 
 def _error_message(error: Exception) -> tuple[int, str]:
@@ -62,7 +63,12 @@ def chat(request: ChatRequest) -> StreamingResponse:
     def work() -> None:
         try:
             history = [message.model_dump() for message in request.history]
-            run_agent(request.message, history, callbacks)
+            run_agent(
+                request.message,
+                history,
+                callbacks,
+                session_id=request.session_id,
+            )
         except Exception as error:
             traceback.print_exc()  # the details go to the terminal
             _, message = _error_message(error)

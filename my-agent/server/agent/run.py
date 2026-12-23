@@ -1,5 +1,6 @@
 import json
 import os
+import uuid
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from agent.tools.tool import Tool
 from dotenv import load_dotenv
 from google import genai
 from google.genai import interactions
-from lmnr import Laminar, observe
+from lmnr import Attributes, Laminar, observe
 
 MODEL = "gemini-3.5-flash-lite"
 
@@ -54,6 +55,13 @@ def stream_model(
     arguments: dict[int, str] = {}  # a tool call's arguments arrive as JSON text
     status = "failed"
 
+    Laminar.set_span_attributes(
+        {
+            Attributes.PROVIDER: "gemini",
+            Attributes.REQUEST_MODEL: MODEL,
+        }
+    )
+
     stream = client.interactions.create(
         model=MODEL,
         system_instruction=SYSTEM_PROMPT,
@@ -88,14 +96,28 @@ def stream_model(
                     )
             case interactions.InteractionCompletedEvent():
                 status = str(event.interaction.status or "failed")
+                response_model = getattr(event.interaction, "model", None) or MODEL
+                span_attrs: dict[Attributes | str, Any] = {
+                    Attributes.RESPONSE_MODEL: response_model,
+                }
                 usage = event.interaction.usage
                 if usage is not None:
+                    input_tokens = usage.total_input_tokens or 0
+                    thought_tokens = usage.total_thought_tokens or 0
+                    output_tokens = usage.total_output_tokens or 0
+                    total_tokens = usage.total_tokens or (
+                        input_tokens + output_tokens + thought_tokens
+                    )
+                    span_attrs[Attributes.INPUT_TOKEN_COUNT] = input_tokens
+                    span_attrs[Attributes.OUTPUT_TOKEN_COUNT] = output_tokens
+                    span_attrs[Attributes.TOTAL_TOKEN_COUNT] = total_tokens
                     print(
-                        f"[{status}, {usage.total_input_tokens} in, "
-                        f"{usage.total_thought_tokens} thinking, "
-                        f"{usage.total_output_tokens} out]",
+                        f"[{status}, {input_tokens} in, "
+                        f"{thought_tokens} thinking, "
+                        f"{output_tokens} out]",
                         flush=True,
                     )
+                Laminar.set_span_attributes(span_attrs)
             case interactions.ErrorEvent():
                 error_msg = event.error.message if event.error else "Unknown error"
                 raise RuntimeError(f"The model failed: {error_msg}")
@@ -145,7 +167,9 @@ def run_agent(
     history: list[dict[str, Any]] | None = None,
     callbacks: AgentCallbacks | None = None,
     tools: dict[str, Tool] = TOOLS,
+    session_id: str | None = None,
 ) -> str:
+    Laminar.set_trace_session_id(session_id or f"session-{uuid.uuid4().hex[:12]}")
     callbacks = callbacks or AgentCallbacks()
     # The conversation so far, as a list of steps: the earlier messages, then
     # this one. Tool calls from earlier turns aren't kept, only what was said.

@@ -22,14 +22,14 @@ const STARTER_PROMPTS = [
   },
 ]
 
-// Sends one message (plus prior conversation history) to our own server, which
-// runs the agent loop. The server streams back one JSON event per line, and we
-// pass each one to onEvent as it arrives.
-async function askAgent(message, history, onEvent) {
+// Sends one message (plus prior conversation history and session id) to our
+// own server, which runs the agent loop. The server streams back one JSON
+// event per line, and we pass each one to onEvent as it arrives.
+async function askAgent(message, history, sessionId, onEvent) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({ message, history, session_id: sessionId }),
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
@@ -406,7 +406,7 @@ export default function App() {
     }
 
     try {
-      await askAgent(message, history, (event) => {
+      await askAgent(message, history, targetId, (event) => {
         if (event.type === 'token') {
           updateAgent((m) => ({ ...m, text: m.text + (event.text ?? '') }))
         } else if (event.type === 'tool_start') {
