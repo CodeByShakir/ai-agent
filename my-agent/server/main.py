@@ -2,6 +2,8 @@ import json
 import queue
 import threading
 import traceback
+from collections.abc import Iterator
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -39,7 +41,7 @@ def _error_message(error: Exception) -> tuple[int, str]:
 #   {"type": "error", "error": "..."}                    something went wrong
 @app.post("/api/chat")
 def chat(request: ChatRequest) -> StreamingResponse:
-    events = queue.Queue()  # the agent puts events in, the response takes them out
+    events: queue.Queue[dict[str, Any] | None] = queue.Queue()  # the agent puts events in, the response takes them out
 
     callbacks = AgentCallbacks(
         on_token=lambda text: events.put({"type": "token", "text": text}),
@@ -64,7 +66,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
     threading.Thread(target=work, daemon=True).start()
 
-    def stream():
+    def stream() -> Iterator[str]:
         while (event := events.get()) is not None:
             yield json.dumps(event) + "\n"
 

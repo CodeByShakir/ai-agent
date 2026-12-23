@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -15,10 +16,10 @@ class Tool:
     name: str
     description: str
     args: type[BaseModel]
-    execute: Callable[[BaseModel], str]
+    execute: Callable[[Any], str]
 
     # What the model sees: the name, the description and the schema, never the code.
-    def definition(self) -> dict:
+    def definition(self) -> dict[str, Any]:
         return {
             "type": "function",
             "name": self.name,

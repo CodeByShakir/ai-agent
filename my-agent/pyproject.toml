@@ -9,3 +9,7 @@ dependencies = [
     "lmnr>=0.9.6",
     "python-dotenv>=1.2.4",
 ]
+
+[tool.mypy]
+mypy_path = "server"
+explicit_package_bases = true

@@ -1,9 +1,12 @@
 import json
 import os
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai import interactions
 from lmnr import Laminar, observe
 
 from agent.callbacks import AgentCallbacks
@@ -39,8 +42,10 @@ client = genai.Client(
 # back together, to send them with the next request.
 # Returns the new steps and the status: "requires_action" means it wants tools.
 @observe(span_type="LLM")
-def stream_model(steps: list[dict], callbacks: AgentCallbacks) -> tuple[list[dict], str]:
-    new_steps: dict[int, dict] = {}  # by their position in the answer
+def stream_model(
+    steps: list[dict[str, Any]], callbacks: AgentCallbacks
+) -> tuple[list[dict[str, Any]], str]:
+    new_steps: dict[int, dict[str, Any]] = {}  # by their position in the answer
     arguments: dict[int, str] = {}  # a tool call's arguments arrive as JSON text
     status = "failed"
 
@@ -53,18 +58,21 @@ def stream_model(steps: list[dict], callbacks: AgentCallbacks) -> tuple[list[dic
         store=False,
         stream=True,
     )
+    if not isinstance(stream, Iterable):
+        raise RuntimeError("Expected a streaming response from Gemini")
+
     for event in stream:
-        match event.event_type:
-            case "step.start":  # a new step: text, a tool call or a thought
+        match event:
+            case interactions.StepStart():  # a new step: text, a tool call or a thought
                 new_steps[event.index] = event.step.model_dump(mode="json", exclude_none=True)
-            case "step.delta":  # the next piece of a step
+            case interactions.StepDelta():  # the next piece of a step
                 add_delta(new_steps[event.index], event.delta, event.index, arguments, callbacks)
-            case "step.stop":  # a step is complete
+            case interactions.StepStop():  # a step is complete
                 if event.index in arguments:
                     raw_args = arguments[event.index].strip()
                     new_steps[event.index]["arguments"] = json.loads(raw_args) if raw_args else {}
-            case "interaction.completed":
-                status = event.interaction.status
+            case interactions.InteractionCompletedEvent():
+                status = str(event.interaction.status or "failed")
                 usage = event.interaction.usage
                 if usage is not None:
                     print(
@@ -73,24 +81,31 @@ def stream_model(steps: list[dict], callbacks: AgentCallbacks) -> tuple[list[dic
                         f"{usage.total_output_tokens} out]",
                         flush=True,
                     )
-            case "error":
-                raise RuntimeError(f"The model failed: {event.error.message}")
+            case interactions.ErrorEvent():
+                error_msg = event.error.message if event.error else "Unknown error"
+                raise RuntimeError(f"The model failed: {error_msg}")
 
     return [new_steps[index] for index in sorted(new_steps)], status
 
 
-def add_delta(step: dict, delta, index: int, arguments: dict, callbacks: AgentCallbacks) -> None:
-    match delta.type:
-        case "text":
+def add_delta(
+    step: dict[str, Any],
+    delta: interactions.StepDeltaData,
+    index: int,
+    arguments: dict[int, str],
+    callbacks: AgentCallbacks,
+) -> None:
+    match delta:
+        case interactions.TextDelta():
             callbacks.on_token(delta.text)
             content = step.setdefault("content", [])
             if content and content[-1]["type"] == "text":
                 content[-1]["text"] += delta.text
             else:
                 content.append({"type": "text", "text": delta.text})
-        case "arguments_delta":
+        case interactions.ArgumentsDelta():
             arguments[index] = arguments.get(index, "") + (delta.arguments or "")
-        case "thought_signature":
+        case interactions.ThoughtSignatureDelta():
             # The model needs its own thoughts back, signed, in the next request.
             step["signature"] = step.get("signature", "") + (delta.signature or "")
 
@@ -102,7 +117,9 @@ def run_agent(user_message: str, callbacks: AgentCallbacks | None = None) -> str
     callbacks = callbacks or AgentCallbacks()
     # The conversation so far, as a list of steps. We send all of it each time,
     # because with store=False the model keeps nothing between calls.
-    steps = [{"type": "user_input", "content": [{"type": "text", "text": user_message}]}]
+    steps: list[dict[str, Any]] = [
+        {"type": "user_input", "content": [{"type": "text", "text": user_message}]}
+    ]
     answer = ""
 
     for _ in range(MAX_ROUNDS):
