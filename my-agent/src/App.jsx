@@ -6,34 +6,57 @@ const MODEL_LABEL = 'gemini-3.5-flash-lite'
 
 const STARTER_PROMPTS = [
   {
-    id: 'fastapi',
-    text: 'Explain FastAPI in 3 sentences',
+    id: 'weather-time',
+    text: "What's the weather in Karachi and what time is it?",
     icon: 'book',
   },
   {
-    id: 'files',
-    text: 'What files are in this folder?',
-    icon: 'folder',
+    id: 'dice-chain',
+    text: 'Roll a 6-sided die, then roll another die with that many sides',
+    icon: 'code',
   },
   {
-    id: 'palindrome',
-    text: 'Write a Python palindrome check',
-    icon: 'code',
+    id: 'fastapi',
+    text: 'Explain FastAPI in 3 sentences',
+    icon: 'folder',
   },
 ]
 
-// Sends one message to our own server, which talks to the model.
-async function askAgent(message) {
+// Sends one message to our own server, which runs the agent loop. The server
+// streams back one JSON event per line, and we pass each one to onEvent.
+async function askAgent(message, onEvent) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
   })
-  const body = await response.json().catch(() => ({}))
   if (!response.ok) {
+    const body = await response.json().catch(() => ({}))
     throw new Error(body.error ?? 'The server did not answer. Is it running?')
   }
-  return body.reply
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = '' // partial line whose newline hasn't arrived yet
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += value
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) {
+      if (line.trim()) onEvent(JSON.parse(line))
+    }
+  }
+  if (buffer.trim()) {
+    onEvent(JSON.parse(buffer))
+  }
+}
+
+function formatToolArgs(args) {
+  if (!args || typeof args !== 'object') return ''
+  const entries = Object.entries(args)
+  if (entries.length === 0) return ''
+  return entries.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(', ')
 }
 
 function loadSessions() {
@@ -229,9 +252,10 @@ export default function App() {
     saveSessions(sessions)
   }, [sessions])
 
+  const lastMessage = activeMessages.at(-1)
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [activeMessages.length, waiting])
+  }, [activeMessages.length, lastMessage?.text?.length, lastMessage?.tools?.length, waiting])
 
   useEffect(() => {
     if (searchOpen) {
@@ -306,6 +330,16 @@ export default function App() {
       text: message,
       timestamp: timeLabel,
     }
+    const agentId = `a-${now}`
+    const agentMsg = {
+      id: agentId,
+      role: 'agent',
+      text: '',
+      tools: [],
+      streaming: true,
+      timestamp: timeLabel,
+      durationMs: null,
+    }
 
     let targetId = activeSessionId
     if (!targetId) {
@@ -314,7 +348,7 @@ export default function App() {
         id: targetId,
         title: makeTitle(message),
         updatedAt: now,
-        messages: [userMsg],
+        messages: [userMsg, agentMsg],
       }
       setSessions((prev) => [newSession, ...prev])
       setActiveSessionId(targetId)
@@ -322,7 +356,7 @@ export default function App() {
       setSessions((prev) =>
         prev.map((s) =>
           s.id === targetId
-            ? { ...s, updatedAt: now, messages: [...s.messages, userMsg] }
+            ? { ...s, updatedAt: now, messages: [...s.messages, userMsg, agentMsg] }
             : s
         )
       )
@@ -334,29 +368,26 @@ export default function App() {
     }
     setWaiting(true)
     const startedAt = performance.now()
+    let toolSeq = 0
 
-    try {
-      const reply = await askAgent(message)
-      const durationMs = performance.now() - startedAt
-      const agentMsg = {
-        id: `a-${Date.now()}`,
-        role: 'agent',
-        text: reply,
-        timestamp: formatTime(new Date()),
-        durationMs,
-      }
+    function updateAgent(updater) {
       setSessions((prev) =>
-        prev.map((s) =>
-          s.id === targetId
-            ? { ...s, updatedAt: Date.now(), messages: [...s.messages, agentMsg] }
-            : s
-        )
+        prev.map((s) => {
+          if (s.id !== targetId) return s
+          return {
+            ...s,
+            updatedAt: Date.now(),
+            messages: s.messages.map((m) => (m.id === agentId ? updater(m) : m)),
+          }
+        })
       )
-    } catch (error) {
+    }
+
+    function appendError(text) {
       const errMsg = {
-        id: `e-${Date.now()}`,
+        id: `e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         role: 'error',
-        text: error.message,
+        text,
         timestamp: formatTime(new Date()),
       }
       setSessions((prev) =>
@@ -366,7 +397,62 @@ export default function App() {
             : s
         )
       )
+    }
+
+    try {
+      await askAgent(message, (event) => {
+        if (event.type === 'token') {
+          updateAgent((m) => ({ ...m, text: m.text + (event.text ?? '') }))
+        } else if (event.type === 'tool_start') {
+          const toolEntry = {
+            id: `t-${now}-${toolSeq++}`,
+            name: event.name,
+            args: event.args ?? {},
+            status: 'running',
+            result: '',
+          }
+          updateAgent((m) => ({ ...m, tools: [...(m.tools ?? []), toolEntry] }))
+        } else if (event.type === 'tool_end') {
+          updateAgent((m) => {
+            const tools = [...(m.tools ?? [])]
+            for (let i = tools.length - 1; i >= 0; i -= 1) {
+              if (tools[i].name === event.name && tools[i].status === 'running') {
+                tools[i] = { ...tools[i], status: 'done', result: event.result ?? '' }
+                break
+              }
+            }
+            return { ...m, tools }
+          })
+        } else if (event.type === 'error') {
+          appendError(event.error ?? 'Something went wrong. Look in the server terminal.')
+        }
+      })
+    } catch (error) {
+      appendError(error.message)
     } finally {
+      const durationMs = performance.now() - startedAt
+      const finishTime = formatTime(new Date())
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.id !== targetId) return s
+          return {
+            ...s,
+            updatedAt: Date.now(),
+            messages: s.messages
+              .map((m) =>
+                m.id === agentId
+                  ? { ...m, streaming: false, durationMs, timestamp: finishTime }
+                  : m
+              )
+              .filter(
+                (m) =>
+                  m.id !== agentId ||
+                  m.text.length > 0 ||
+                  (m.tools && m.tools.length > 0)
+              ),
+          }
+        })
+      )
       setWaiting(false)
       setTimeout(() => textareaRef.current?.focus(), 20)
     }
@@ -575,7 +661,7 @@ export default function App() {
                 </div>
                 <div className="info-row">
                   <span>Mode</span>
-                  <span>Stateless · 1 turn</span>
+                  <span>Agent loop · Streaming</span>
                 </div>
               </div>
             )}
@@ -662,7 +748,7 @@ export default function App() {
 
               <div className="mode-pills hero-anim-3">
                 <span className="mode-pill is-active">Direct</span>
-                <span className="mode-pill">Stateless · 1 turn</span>
+                <span className="mode-pill">Agent loop · Streaming</span>
               </div>
 
               <div className="suggestion-list hero-anim-4">
@@ -712,43 +798,70 @@ export default function App() {
 
                   const isCopied = copiedId === msg.id
                   const latency = formatLatency(msg.durationMs)
+                  const isStreaming = Boolean(msg.streaming)
+                  const tools = msg.tools ?? []
                   return (
                     <article key={msg.id} className="turn-agent">
                       <div className="agent-avatar" aria-hidden="true">
-                        <SadaMark size={19} />
+                        <SadaMark size={19} thinking={isStreaming} />
                       </div>
                       <div className="agent-content">
-                        <p className="agent-prose">{msg.text}</p>
-                        <div className="agent-actions">
-                          <button
-                            type="button"
-                            className={`copy-btn ${isCopied ? 'copied' : ''}`}
-                            onClick={() => handleCopy(msg.id, msg.text)}
-                            aria-label="Copy response"
-                          >
-                            {isCopied ? <CheckIcon /> : <CopyIcon />}
-                            <span>{isCopied ? 'Copied' : 'Copy'}</span>
-                          </button>
-                          {latency && (
-                            <span className="turn-latency mono" title="Response latency">
-                              {latency}
-                            </span>
-                          )}
-                          <span className="turn-time mono">{msg.timestamp}</span>
-                        </div>
+                        {tools.length > 0 && (
+                          <div className="tool-list" aria-label="Tool calls">
+                            {tools.map((tool, index) => {
+                              const argsLabel = formatToolArgs(tool.args)
+                              const isRunning = tool.status === 'running'
+                              return (
+                                <span
+                                  key={tool.id ?? `${tool.name}-${index}`}
+                                  className={`tool-pill mono ${isRunning ? 'is-running' : 'is-done'}`}
+                                  title={tool.result || undefined}
+                                >
+                                  {isRunning ? (
+                                    <span className="tool-dot" aria-hidden="true" />
+                                  ) : (
+                                    <CheckIcon />
+                                  )}
+                                  <span className="tool-name">
+                                    {isRunning ? `Running ${tool.name}` : `Used ${tool.name}`}
+                                  </span>
+                                  {argsLabel && <span className="tool-args">({argsLabel})</span>}
+                                </span>
+                              )
+                            })}
+                          </div>
+                        )}
+                        {msg.text ? (
+                          <p className="agent-prose">{msg.text}</p>
+                        ) : (
+                          isStreaming &&
+                          tools.length === 0 && (
+                            <span className="streaming-placeholder">Thinking…</span>
+                          )
+                        )}
+                        {!isStreaming && msg.text && (
+                          <div className="agent-actions">
+                            <button
+                              type="button"
+                              className={`copy-btn ${isCopied ? 'copied' : ''}`}
+                              onClick={() => handleCopy(msg.id, msg.text)}
+                              aria-label="Copy response"
+                            >
+                              {isCopied ? <CheckIcon /> : <CopyIcon />}
+                              <span>{isCopied ? 'Copied' : 'Copy'}</span>
+                            </button>
+                            {latency && (
+                              <span className="turn-latency mono" title="Response latency">
+                                {latency}
+                              </span>
+                            )}
+                            <span className="turn-time mono">{msg.timestamp}</span>
+                          </div>
+                        )}
                       </div>
                     </article>
                   )
                 })}
-
-                {waiting && (
-                  <div className="turn-waiting" aria-label="Thinking">
-                    <div className="agent-avatar" aria-hidden="true">
-                      <SadaMark size={19} thinking />
-                    </div>
-                    <span className="waiting-label">Thinking…</span>
-                  </div>
-                )}
 
                 <div ref={threadEndRef} />
               </div>
