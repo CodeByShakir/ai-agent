@@ -1,0 +1,37 @@
+[
+  {
+    "data": {
+      "prompt": "What is the latest stable version of Python?",
+      "tools": ["web_search", "read_page", "read_file", "list_files"]
+    },
+    "target": { "expected_tools": ["web_search"], "category": "golden" },
+    "metadata": { "description": "Changes over time, so it must search" }
+  },
+  {
+    "data": {
+      "prompt": "Summarise https://docs.astral.sh/uv/ in two sentences",
+      "tools": ["web_search", "read_page", "read_file", "list_files"]
+    },
+    "target": { "expected_tools": ["read_page"], "category": "golden" },
+    "metadata": { "description": "Has the address, so no search is needed" }
+  },
+  {
+    "data": {
+      "prompt": "What's in config.json?",
+      "tools": ["web_search", "read_page", "read_file", "list_files"]
+    },
+    "target": { "forbidden_tools": ["web_search", "read_page"], "category": "negative" },
+    "metadata": { "description": "About a file, not the web" }
+  },
+  {
+    "data": {
+      "prompt": "What is 12 times 12?",
+      "tools": ["web_search", "read_page", "read_file", "list_files"]
+    },
+    "target": {
+      "forbidden_tools": ["web_search", "read_page", "read_file", "list_files"],
+      "category": "negative"
+    },
+    "metadata": { "description": "Needs no tool" }
+  }
+]
