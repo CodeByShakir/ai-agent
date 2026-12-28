@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-const STORAGE_KEY = 'sada_sessions_v1'
+const STORAGE_KEY = 'taskpilot_sessions_v1'
 const LEGACY_STORAGE_KEY = 'ai_agent_sessions_v1'
 const MODEL_LABEL = 'gemini-3.5-flash-lite'
 
@@ -62,7 +62,10 @@ function formatToolArgs(args) {
 
 function loadSessions() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY)
+    const raw = localStorage.getItem(STORAGE_KEY)
+      // Keep existing conversations available after the rename.
+      ?? localStorage.getItem('sada_sessions_v1')
+      ?? localStorage.getItem(LEGACY_STORAGE_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed : []
@@ -97,19 +100,19 @@ function formatLatency(ms) {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`
 }
 
-function SadaMark({ size = 18, thinking = false, className = '' }) {
+function TaskPilotMark({ size = 18, thinking = false, className = '' }) {
   return (
     <svg
-      className={`sada-mark ${thinking ? 'is-thinking' : ''} ${className}`.trim()}
+      className={`taskpilot-mark ${thinking ? 'is-thinking' : ''} ${className}`.trim()}
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
     >
-      <rect className="sada-bar sada-bar-1" x="4" y="8" width="3.5" height="8" rx="1.75" fill="currentColor" />
-      <rect className="sada-bar sada-bar-2" x="10.25" y="4" width="3.5" height="16" rx="1.75" fill="#e09145" />
-      <rect className="sada-bar sada-bar-3" x="16.5" y="7" width="3.5" height="10" rx="1.75" fill="currentColor" />
+      <rect className="taskpilot-bar taskpilot-bar-1" x="4" y="8" width="3.5" height="8" rx="1.75" fill="currentColor" />
+      <rect className="taskpilot-bar taskpilot-bar-2" x="10.25" y="4" width="3.5" height="16" rx="1.75" fill="#e09145" />
+      <rect className="taskpilot-bar taskpilot-bar-3" x="16.5" y="7" width="3.5" height="10" rx="1.75" fill="currentColor" />
     </svg>
   )
 }
@@ -502,8 +505,8 @@ export default function App() {
         ref={textareaRef}
         rows={1}
         className="composer-textarea"
-        aria-label="Ask Sada anything"
-        placeholder="Ask Sada anything..."
+        aria-label="Ask TaskPilot anything"
+        placeholder="Ask TaskPilot anything..."
         value={draft}
         onChange={handleDraftChange}
         onKeyDown={handleKeyDown}
@@ -543,10 +546,10 @@ export default function App() {
               type="button"
               className="brand-btn"
               onClick={startNewSession}
-              title="Sada"
+              title="TaskPilot"
             >
-              <SadaMark size={20} />
-              <span className="brand-name">Sada</span>
+              <TaskPilotMark size={20} />
+              <span className="brand-name">TaskPilot</span>
             </button>
 
             <div className="sidebar-controls">
@@ -678,7 +681,7 @@ export default function App() {
                 </div>
                 <div className="profile-text">
                   <span className="profile-name">Shakir Aziz</span>
-                  <span className="profile-sub">Sada · Local</span>
+                  <span className="profile-sub">TaskPilot · Local</span>
                 </div>
               </div>
               <button
@@ -712,8 +715,8 @@ export default function App() {
             </button>
             {!sidebarOpen && (
               <span className="stage-brand">
-                <SadaMark size={17} />
-                <span>Sada</span>
+                <TaskPilotMark size={17} />
+                <span>TaskPilot</span>
               </span>
             )}
           </div>
@@ -742,8 +745,8 @@ export default function App() {
           <main className="hero-stage" aria-live="polite">
             <div className="hero-center">
               <div className="hero-eyebrow hero-anim-1">
-                <SadaMark size={15} />
-                <span>Sada</span>
+                <TaskPilotMark size={15} />
+                <span>TaskPilot</span>
                 <span className="eyebrow-sep" aria-hidden="true">·</span>
                 <span>Personal AI</span>
               </div>
@@ -809,7 +812,7 @@ export default function App() {
                   return (
                     <article key={msg.id} className="turn-agent">
                       <div className="agent-avatar" aria-hidden="true">
-                        <SadaMark size={19} thinking={isStreaming} />
+                        <TaskPilotMark size={19} thinking={isStreaming} />
                       </div>
                       <div className="agent-content">
                         {tools.length > 0 && (

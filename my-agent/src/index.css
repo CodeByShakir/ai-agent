@@ -65,18 +65,18 @@ body {
   background: var(--stage-bg);
 }
 
-/* Bespoke Sada wave mark */
-.sada-mark {
+/* Bespoke TaskPilot wave mark */
+.taskpilot-mark {
   display: block;
   color: var(--text-primary);
 }
 
-.sada-bar {
+.taskpilot-bar {
   transform-box: fill-box;
   transform-origin: center;
 }
 
-@keyframes sada-wave {
+@keyframes taskpilot-wave {
   0%,
   100% {
     transform: scaleY(0.65);
@@ -88,14 +88,14 @@ body {
   }
 }
 
-.sada-mark.is-thinking .sada-bar-1 {
-  animation: sada-wave 1.1s var(--ease) 0ms infinite;
+.taskpilot-mark.is-thinking .taskpilot-bar-1 {
+  animation: taskpilot-wave 1.1s var(--ease) 0ms infinite;
 }
-.sada-mark.is-thinking .sada-bar-2 {
-  animation: sada-wave 1.1s var(--ease) 160ms infinite;
+.taskpilot-mark.is-thinking .taskpilot-bar-2 {
+  animation: taskpilot-wave 1.1s var(--ease) 160ms infinite;
 }
-.sada-mark.is-thinking .sada-bar-3 {
-  animation: sada-wave 1.1s var(--ease) 320ms infinite;
+.taskpilot-mark.is-thinking .taskpilot-bar-3 {
+  animation: taskpilot-wave 1.1s var(--ease) 320ms infinite;
 }
 
 /* Collapsible Sidebar */

@@ -1,12 +1,11 @@
 from typing import Any
 
-from google.genai import interactions
-from pydantic import BaseModel, Field
-
 from agent.callbacks import AgentCallbacks
 from agent.prompt import SYSTEM_PROMPT
 from agent.run import MODEL, client, run_agent
 from agent.tools.tool import Tool
+from google.genai import interactions
+from pydantic import BaseModel, Field
 
 
 class NoArgs(BaseModel):
@@ -68,10 +67,14 @@ def single_turn_with_mocks(data: dict[str, Any]) -> dict[str, Any]:
         raise RuntimeError("Expected a non-streaming Interaction response")
 
     calls = [
-        step for step in (response.steps or []) if isinstance(step, interactions.FunctionCallStep)
+        step
+        for step in (response.steps or [])
+        if isinstance(step, interactions.FunctionCallStep)
     ]
     return {
-        "tool_calls": [{"name": call.name, "arguments": call.arguments} for call in calls],
+        "tool_calls": [
+            {"name": call.name, "arguments": call.arguments} for call in calls
+        ],
         "tool_names": [call.name for call in calls],
         "selected_any": bool(calls),
     }
@@ -92,7 +95,9 @@ def multi_turn_with_mocks(data: dict[str, Any]) -> dict[str, Any]:
 
     calls: list[dict[str, str]] = []  # every tool call, in order
     callbacks = AgentCallbacks(
-        on_tool_call_end=lambda name, result: calls.append({"name": name, "result": result})
+        on_tool_call_end=lambda name, result: calls.append(
+            {"name": name, "result": result}
+        )
     )
     text = run_agent(data["prompt"], data.get("history"), callbacks, tools)
 

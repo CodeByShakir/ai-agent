@@ -39,7 +39,9 @@ def tool_selection_score(output: dict[str, Any], target: dict[str, Any]) -> floa
 
 # Each category is scored by its own scorer, under its own name. A case only
 # gets the score that fits it, so a golden case can't raise the negative average.
-def score_by_category(output: dict[str, Any], target: dict[str, Any]) -> dict[str, float]:
+def score_by_category(
+    output: dict[str, Any], target: dict[str, Any]
+) -> dict[str, float]:
     match target["category"]:
         case "golden":
             return {"tools_selected": tools_selected(output, target)}
@@ -66,7 +68,9 @@ def tool_order_correct(output: dict[str, Any], target: dict[str, Any]) -> float:
 # LLM-as-judge: a second, stronger model marks the agent's answer. Its answer
 # must fit this schema, so we can read the score with code.
 class Verdict(BaseModel):
-    score: int = Field(ge=1, le=10, description="Score from 1 to 10, where 10 is perfect")
+    score: int = Field(
+        ge=1, le=10, description="Score from 1 to 10, where 10 is perfect"
+    )
     reason: str = Field(description="A short explanation of the score")
 
 
@@ -88,13 +92,17 @@ Judge only what the tool results support. An answer that states something the
 tools didn't return is wrong, however confident it sounds."""
 
 judge_client = genai.Client(
-    http_options={"timeout": 60_000, "retry_options": {"attempts": 4, "initial_delay": 10}}
+    http_options={
+        "timeout": 60_000,
+        "retry_options": {"attempts": 4, "initial_delay": 10},
+    }
 )
 
 
 def llm_judge(output: dict[str, Any], target: dict[str, Any]) -> float:
     tool_calls = "\n".join(
-        f"- {call['name']} returned: {call['result']!r}" for call in output["tool_results"]
+        f"- {call['name']} returned: {call['result']!r}"
+        for call in output["tool_results"]
     )
     question = f"""The task: {target["original_task"]}
 
@@ -128,7 +136,9 @@ Does the answer do the task, using the tool results correctly?"""
 
 # Every whole-task case gets a judge score. The order and forbidden-tool
 # scores only apply when the case says what to expect.
-def score_whole_task(output: dict[str, Any], target: dict[str, Any]) -> dict[str, float]:
+def score_whole_task(
+    output: dict[str, Any], target: dict[str, Any]
+) -> dict[str, float]:
     scores: dict[str, float] = {}
     if target.get("expected_tool_order"):
         scores["tool_order"] = tool_order_correct(output, target)

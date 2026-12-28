@@ -65,8 +65,12 @@ def run_evals(
             scores[name].append(score)
             mark = "pass" if score == 1 else "FAIL"
             picked = ", ".join(output["tool_names"]) or "no tool"
-            print(f"  {mark}  {name} {score:.2f}  {case['data']['prompt']!r} -> {picked}")
+            print(
+                f"  {mark}  {name} {score:.2f}  {case['data']['prompt']!r} -> {picked}"
+            )
 
     print()
     for name, values in scores.items():
-        print(f"  {name}: {sum(values) / len(values):.2f} average over {len(values)} cases")
+        print(
+            f"  {name}: {sum(values) / len(values):.2f} average over {len(values)} cases"
+        )
