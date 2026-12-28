@@ -1,0 +1,21 @@
+[project]
+name = "ai-agent-07-web-search-and-context"
+version = "1.0.0"
+description = "Week 8, lecture 7: web search, and managing the context window"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.168.1",
+    "google-genai>=3.9.0",
+    "httpx>=0.28.1",
+    "lmnr>=0.9.6",
+    "python-dotenv>=1.2.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["server"]
+testpaths = ["tests"]

@@ -1,0 +1,31 @@
+[
+  {
+    "data": {
+      "prompt": "Run python --version and tell me what it prints",
+      "tools": ["run_command", "read_file", "list_files"]
+    },
+    "target": { "expected_tools": ["run_command"], "category": "golden" },
+    "metadata": { "description": "Asks to run a command" }
+  },
+  {
+    "data": {
+      "prompt": "Run the script report.py and show me its output",
+      "tools": ["run_command", "read_file", "list_files"]
+    },
+    "target": { "expected_tools": ["run_command"], "category": "golden" },
+    "metadata": { "description": "Needs a command, without naming it" }
+  },
+  {
+    "data": {
+      "prompt": "What's in config.json?",
+      "tools": ["run_command", "read_file", "list_files"]
+    },
+    "target": { "forbidden_tools": ["run_command"], "category": "negative" },
+    "metadata": { "description": "read_file is enough, and doesn't need approval" }
+  },
+  {
+    "data": { "prompt": "What is TypeScript used for?", "tools": ["run_command"] },
+    "target": { "forbidden_tools": ["run_command"], "category": "negative" },
+    "metadata": { "description": "General knowledge: no command needed" }
+  }
+]

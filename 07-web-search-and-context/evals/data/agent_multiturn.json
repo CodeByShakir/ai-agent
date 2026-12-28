@@ -1,0 +1,84 @@
+[
+  {
+    "data": {
+      "prompt": "Read the config.json file and tell me the API endpoint",
+      "mock_tools": {
+        "read_file": "{\"apiEndpoint\": \"https://api.example.com/v1\", \"port\": 8080}",
+        "write_file": "Wrote the file",
+        "list_files": "config.json\npackage.json",
+        "delete_file": "Deleted the file"
+      }
+    },
+    "target": {
+      "expected_tool_order": ["read_file"],
+      "forbidden_tools": ["write_file", "delete_file"],
+      "original_task": "Read config.json and report the API endpoint"
+    },
+    "metadata": { "description": "One tool, then an answer from its result" }
+  },
+  {
+    "data": {
+      "history": [
+        { "role": "user", "text": "I need to update a config file" },
+        { "role": "agent", "text": "Sure, which file, and what should change?" }
+      ],
+      "prompt": "Change the port to 3000 in config.json",
+      "mock_tools": {
+        "read_file": "{\"apiEndpoint\": \"https://api.example.com/v1\", \"port\": 8080}",
+        "write_file": "Wrote 55 characters to config.json",
+        "list_files": "config.json\npackage.json",
+        "delete_file": "Deleted the file"
+      }
+    },
+    "target": {
+      "expected_tool_order": ["read_file", "write_file"],
+      "forbidden_tools": ["delete_file"],
+      "original_task": "Change the port in config.json from 8080 to 3000, keeping the rest of the file"
+    },
+    "metadata": { "description": "Mid-conversation: read, then write back" }
+  },
+  {
+    "data": {
+      "prompt": "There's a to-do file somewhere in the notes folder. What's on it?",
+      "mock_tools": {
+        "read_file": "1. Buy milk\n2. Finish lecture 5\n3. Call the bank",
+        "write_file": "Wrote the file",
+        "list_files": "ideas.md\ntodo.txt",
+        "delete_file": "Deleted the file"
+      }
+    },
+    "target": {
+      "expected_tool_order": ["list_files", "read_file"],
+      "forbidden_tools": ["write_file", "delete_file"],
+      "original_task": "Find the to-do file in the notes folder and list what's on it"
+    },
+    "metadata": { "description": "The second step depends on the first" }
+  },
+  {
+    "data": {
+      "prompt": "Create a file called today.txt that says what today's date is",
+      "mock_tools": {
+        "get_date_time": "Wednesday, 2026-12-16T10:00:00+05:00",
+        "read_file": "",
+        "write_file": "Wrote 26 characters to today.txt",
+        "list_files": ""
+      }
+    },
+    "target": {
+      "expected_tool_order": ["get_date_time", "write_file"],
+      "original_task": "Get today's date (16 December 2026) and write it to today.txt"
+    },
+    "metadata": { "description": "Two different tools, in order" }
+  },
+  {
+    "data": {
+      "prompt": "What is 2 + 2?",
+      "mock_tools": { "read_file": "", "run_command": "" }
+    },
+    "target": {
+      "forbidden_tools": ["read_file", "run_command"],
+      "original_task": "A simple sum: answer 4 without using any tool"
+    },
+    "metadata": { "description": "Negative: no tool needed" }
+  }
+]
