@@ -53,6 +53,70 @@ async function askAgent(message, history, sessionId, onEvent) {
   }
 }
 
+// Tells the server whether the agent may run the risky tool it asked about.
+async function sendApproval(id, approved) {
+  const response = await fetch(`/api/approvals/${id}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ approved }),
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}))
+    throw new Error(body.detail ?? 'Your answer did not reach the server.')
+  }
+}
+
+function ApprovalCard({ approval, onAnswer }) {
+  const isPending = approval.status === 'pending'
+  const isAllowed = approval.status === 'allowed'
+  const entries = Object.entries(approval.args ?? {})
+
+  return (
+    <div className={`approval-card ${isPending ? 'is-pending' : approval.status}`}>
+      <div className="approval-header">
+        <span className="approval-title">
+          Permission required · <span className="mono">{approval.name}</span>
+        </span>
+        {!isPending && (
+          <span className={`approval-badge ${isAllowed ? 'is-allowed' : 'is-denied'}`}>
+            {isAllowed ? 'Allowed' : 'Denied'}
+          </span>
+        )}
+      </div>
+
+      {entries.length > 0 && (
+        <dl className="approval-args">
+          {entries.map(([key, value]) => (
+            <div key={key} className="approval-arg-row">
+              <dt className="mono">{key}</dt>
+              <dd className="mono">{String(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {isPending && (
+        <div className="approval-actions">
+          <button
+            type="button"
+            className="approval-btn is-allow"
+            onClick={() => onAnswer(approval.id, true)}
+          >
+            Allow
+          </button>
+          <button
+            type="button"
+            className="approval-btn is-deny"
+            onClick={() => onAnswer(approval.id, false)}
+          >
+            Deny
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function formatToolArgs(args) {
   if (!args || typeof args !== 'object') return ''
   const entries = Object.entries(args)
@@ -345,6 +409,7 @@ export default function App() {
       role: 'agent',
       text: '',
       tools: [],
+      approvals: [],
       streaming: true,
       timestamp: timeLabel,
       durationMs: null,
@@ -432,6 +497,17 @@ export default function App() {
             }
             return { ...m, tools }
           })
+        } else if (event.type === 'approval') {
+          const approvalEntry = {
+            id: event.id,
+            name: event.name,
+            args: event.args ?? {},
+            status: 'pending',
+          }
+          updateAgent((m) => ({
+            ...m,
+            approvals: [...(m.approvals ?? []), approvalEntry],
+          }))
         } else if (event.type === 'error') {
           appendError(event.error ?? 'Something went wrong. Look in the server terminal.')
         }
@@ -457,13 +533,54 @@ export default function App() {
                 (m) =>
                   m.id !== agentId ||
                   m.text.length > 0 ||
-                  (m.tools && m.tools.length > 0)
+                  (m.tools && m.tools.length > 0) ||
+                  (m.approvals && m.approvals.length > 0)
               ),
           }
         })
       )
       setWaiting(false)
       setTimeout(() => textareaRef.current?.focus(), 20)
+    }
+  }
+
+  async function handleApprovalAnswer(sessionId, agentId, approvalId, approved) {
+    const nextStatus = approved ? 'allowed' : 'denied'
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== sessionId) return s
+        return {
+          ...s,
+          updatedAt: Date.now(),
+          messages: s.messages.map((m) =>
+            m.id === agentId
+              ? {
+                  ...m,
+                  approvals: (m.approvals ?? []).map((a) =>
+                    a.id === approvalId ? { ...a, status: nextStatus } : a
+                  ),
+                }
+              : m
+          ),
+        }
+      })
+    )
+    try {
+      await sendApproval(approvalId, approved)
+    } catch (error) {
+      const errMsg = {
+        id: `e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'error',
+        text: error.message,
+        timestamp: formatTime(new Date()),
+      }
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === sessionId
+            ? { ...s, updatedAt: Date.now(), messages: [...s.messages, errMsg] }
+            : s
+        )
+      )
     }
   }
 
@@ -757,7 +874,7 @@ export default function App() {
 
               <div className="mode-pills hero-anim-3">
                 <span className="mode-pill is-active">Direct</span>
-                <span className="mode-pill">Memory · Agent loop</span>
+                <span className="mode-pill">Memory · Tools · Approval</span>
               </div>
 
               <div className="suggestion-list hero-anim-4">
@@ -809,6 +926,7 @@ export default function App() {
                   const latency = formatLatency(msg.durationMs)
                   const isStreaming = Boolean(msg.streaming)
                   const tools = msg.tools ?? []
+                  const approvals = msg.approvals ?? []
                   return (
                     <article key={msg.id} className="turn-agent">
                       <div className="agent-avatar" aria-hidden="true">
@@ -840,11 +958,25 @@ export default function App() {
                             })}
                           </div>
                         )}
+                        {approvals.length > 0 && (
+                          <div className="approval-list">
+                            {approvals.map((approval) => (
+                              <ApprovalCard
+                                key={approval.id}
+                                approval={approval}
+                                onAnswer={(id, approved) =>
+                                  handleApprovalAnswer(activeSessionId, msg.id, id, approved)
+                                }
+                              />
+                            ))}
+                          </div>
+                        )}
                         {msg.text ? (
                           <p className="agent-prose">{msg.text}</p>
                         ) : (
                           isStreaming &&
-                          tools.length === 0 && (
+                          tools.length === 0 &&
+                          approvals.length === 0 && (
                             <span className="streaming-placeholder">Thinking…</span>
                           )
                         )}

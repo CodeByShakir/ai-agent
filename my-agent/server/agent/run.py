@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from agent.callbacks import AgentCallbacks
+from agent.context import clear_old_results, shorten_history
 from agent.execute_tool import execute_tool
-from agent.prompt import SYSTEM_PROMPT
+from agent.prompt import SUMMARY_PROMPT, SYSTEM_PROMPT
 from agent.tools import TOOLS
 from agent.tools.tool import Tool
 from dotenv import load_dotenv
@@ -36,11 +37,31 @@ if os.environ.get("LMNR_PROJECT_API_KEY"):
 # give up, so the page shows an error instead of waiting forever. The timeout
 # is in ms, the delay in seconds.
 client = genai.Client(
-    http_options={
-        "timeout": 30_000,
-        "retry_options": {"attempts": 4, "initial_delay": 10},
-    }
+    http_options={"timeout": 30_000, "retry_options": {"attempts": 4, "initial_delay": 10}}
 )
+
+
+def _record_usage(status: str, response_model: str, usage: Any) -> None:
+    span_attrs: dict[Attributes | str, Any] = {
+        Attributes.RESPONSE_MODEL: response_model,
+    }
+    if usage is not None:
+        input_tokens = usage.total_input_tokens or 0
+        thought_tokens = usage.total_thought_tokens or 0
+        output_tokens = usage.total_output_tokens or 0
+        total_tokens = usage.total_tokens or (
+            input_tokens + output_tokens + thought_tokens
+        )
+        span_attrs[Attributes.INPUT_TOKEN_COUNT] = input_tokens
+        span_attrs[Attributes.OUTPUT_TOKEN_COUNT] = output_tokens
+        span_attrs[Attributes.TOTAL_TOKEN_COUNT] = total_tokens
+        print(
+            f"[{status}, {input_tokens} in, "
+            f"{thought_tokens} thinking, "
+            f"{output_tokens} out]",
+            flush=True,
+        )
+    Laminar.set_span_attributes(span_attrs)
 
 
 # Asks the model, streaming its answer: each piece of text goes to on_token as
@@ -77,47 +98,17 @@ def stream_model(
     for event in stream:
         match event:
             case interactions.StepStart():  # a new step: text, a tool call or a thought
-                new_steps[event.index] = event.step.model_dump(
-                    mode="json", exclude_none=True
-                )
+                new_steps[event.index] = event.step.model_dump(mode="json", exclude_none=True)
             case interactions.StepDelta():  # the next piece of a step
-                add_delta(
-                    new_steps[event.index],
-                    event.delta,
-                    event.index,
-                    arguments,
-                    callbacks,
-                )
+                add_delta(new_steps[event.index], event.delta, event.index, arguments, callbacks)
             case interactions.StepStop():  # a step is complete
                 if event.index in arguments:
                     raw_args = arguments[event.index].strip()
-                    new_steps[event.index]["arguments"] = (
-                        json.loads(raw_args) if raw_args else {}
-                    )
+                    new_steps[event.index]["arguments"] = json.loads(raw_args) if raw_args else {}
             case interactions.InteractionCompletedEvent():
                 status = str(event.interaction.status or "failed")
                 response_model = getattr(event.interaction, "model", None) or MODEL
-                span_attrs: dict[Attributes | str, Any] = {
-                    Attributes.RESPONSE_MODEL: response_model,
-                }
-                usage = event.interaction.usage
-                if usage is not None:
-                    input_tokens = usage.total_input_tokens or 0
-                    thought_tokens = usage.total_thought_tokens or 0
-                    output_tokens = usage.total_output_tokens or 0
-                    total_tokens = usage.total_tokens or (
-                        input_tokens + output_tokens + thought_tokens
-                    )
-                    span_attrs[Attributes.INPUT_TOKEN_COUNT] = input_tokens
-                    span_attrs[Attributes.OUTPUT_TOKEN_COUNT] = output_tokens
-                    span_attrs[Attributes.TOTAL_TOKEN_COUNT] = total_tokens
-                    print(
-                        f"[{status}, {input_tokens} in, "
-                        f"{thought_tokens} thinking, "
-                        f"{output_tokens} out]",
-                        flush=True,
-                    )
-                Laminar.set_span_attributes(span_attrs)
+                _record_usage(status, response_model, event.interaction.usage)
             case interactions.ErrorEvent():
                 error_msg = event.error.message if event.error else "Unknown error"
                 raise RuntimeError(f"The model failed: {error_msg}")
@@ -153,10 +144,32 @@ def history_to_steps(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
     steps: list[dict[str, Any]] = []
     for message in history:
         step_type = "user_input" if message["role"] == "user" else "model_output"
-        steps.append(
-            {"type": step_type, "content": [{"type": "text", "text": message["text"]}]}
-        )
+        steps.append({"type": step_type, "content": [{"type": "text", "text": message["text"]}]})
     return steps
+
+
+# One extra call to the model, with no tools, to shorten a long conversation.
+@observe(span_type="LLM")
+def summarise(messages: list[dict[str, Any]]) -> str:
+    print(f"  summarising {len(messages)} old messages", flush=True)
+    Laminar.set_span_attributes(
+        {
+            Attributes.PROVIDER: "gemini",
+            Attributes.REQUEST_MODEL: MODEL,
+        }
+    )
+    response = client.interactions.create(
+        model=MODEL,
+        system_instruction=SUMMARY_PROMPT,
+        input="\n\n".join(f"{message['role']}: {message['text']}" for message in messages),
+        store=False,
+    )
+    if not isinstance(response, interactions.Interaction):
+        raise RuntimeError("Expected a non-streaming Interaction response")
+    status = str(response.status or "completed")
+    response_model = getattr(response, "model", None) or MODEL
+    _record_usage(status, response_model, response.usage)
+    return response.output_text or ""
 
 
 # The agent loop: ask the model, run the tools it asks for, add their results,
@@ -173,13 +186,12 @@ def run_agent(
     callbacks = callbacks or AgentCallbacks()
     # The conversation so far, as a list of steps: the earlier messages, then
     # this one. Tool calls from earlier turns aren't kept, only what was said.
-    steps = history_to_steps(history or [])
-    steps.append(
-        {"type": "user_input", "content": [{"type": "text", "text": user_message}]}
-    )
+    steps = history_to_steps(shorten_history(history or [], summarise))
+    steps.append({"type": "user_input", "content": [{"type": "text", "text": user_message}]})
     answer = ""
 
     for _ in range(MAX_ROUNDS):
+        steps = clear_old_results(steps)  # does nothing until the task gets long
         new_steps, status = stream_model(steps, tools, callbacks)
         steps += new_steps  # keep what the model said, tool requests included
         answer += "".join(
@@ -200,7 +212,9 @@ def run_agent(
         # because the model can ask for several tools at once.
         for call in calls:
             callbacks.on_tool_call_start(call["name"], call["arguments"])
-            result = execute_tool(call["name"], call["arguments"], tools)
+            result = execute_tool(
+                call["name"], call["arguments"], tools, callbacks.on_approval
+            )
             print(f"  tool {call['name']}({call['arguments']}) -> {result}", flush=True)
             callbacks.on_tool_call_end(call["name"], result)
             steps.append(
@@ -212,9 +226,7 @@ def run_agent(
                 }
             )
     else:
-        stopped = (
-            f"\n\n(I stopped after {MAX_ROUNDS} rounds of tools without finishing.)"
-        )
+        stopped = f"\n\n(I stopped after {MAX_ROUNDS} rounds of tools without finishing.)"
         callbacks.on_token(stopped)
         answer += stopped
 
