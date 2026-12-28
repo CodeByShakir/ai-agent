@@ -1,74 +1,74 @@
-# AI agent from scratch
+# AI agent from scratch (Week 8)
 
-The code for week 8 of the FDE Program. We build an AI agent in Python, one lecture at a time, with no agent framework. The chat page is in React and comes ready-made.
+This is my Week 8 submission for the FDE Program. I built an AI agent called **TaskPilot** in Python without any agent framework, paired with a React chat UI.
+
+## What to check first
+
+- **[`my-agent/`](./my-agent/README.md)** — **TaskPilot**, the main agent I built across all published Week 8 lessons (`01` through `08`), including the practice tasks, unit tests, evals, and human approval UI.
+- **[`week-8-practice-pdfs/`](./week-8-practice-pdfs/README.md)** — my practice questions and answers for every Week 8 module, with the answer right under each question. For quick grading, start with **[`week-8-all-practice-qa-combined.pdf`](./week-8-practice-pdfs/week-8-all-practice-qa-combined.pdf)** (all 46 Q&As in one 12-page file).
 
 ## Folders
 
 | Folder | What's in it |
 | --- | --- |
-| `00-starter` | The starting point: a chat page and a small server. The agent only repeats what you say.
-| `01-intro-to-agents` | Lecture 1 finished: the server sends your message to a model and returns its reply. |
-| `02-tool-calling` | Lecture 2 finished: the agent has a tool (the date and time). The model asks for it, we run it and send back the result, once. |
-| `03-single-turn-evals` | Lecture 3 finished: evals that check which tools the model picks, and tracing with Laminar. |
-| `04-the-agent-loop` | Lecture 4 finished: the agent loops until the model stops asking for tools, and the page shows the answer as it is written. |
-| `05-multi-turn-evals` | Lecture 5 finished: the agent remembers the conversation, and evals test whole tasks, with a second model as the judge. |
-| `06-file-tools` | Lecture 6 finished: the agent lists, reads and writes real files, but only inside its `workspace/` folder. Unit tests check that it can't get out. |
-| `07-web-search-and-context` | Lecture 7 finished: the agent searches the web and reads pages. Old tool results are cleared and long conversations summarised, to stay inside a token budget. |
-| `08-human-approval` | Lecture 8 finished: the agent can delete files, and asks for permission on the page before it writes or deletes. |
-| `09-running-code-safely` | Lecture 9 finished: calculations run in Gemini's sandbox, and shell commands in a locked-down Docker container. |
+| [`my-agent`](./my-agent/README.md) | **My main Week 8 project (TaskPilot):** multi-step streaming loop, conversation memory, 10 tools (`get_date_time`, `roll_dice`, `get_weather`, file tools, web tools), context budget, human approval cards, Laminar tracing, unit tests, evals, and a custom React sidebar UI. |
+| [`week-8-practice-pdfs`](./week-8-practice-pdfs/README.md) | Combined and individual PDFs of the Week 8 practice questions and checkpoint answers. |
+| `00-starter` | Course reference: starter chat page and echo server. |
+| `01-intro-to-agents` | Course reference: single model call and reply. |
+| `02-tool-calling` | Course reference: first tool call (`get_date_time`), one round. |
+| `03-single-turn-evals` | Course reference: single-turn evals and Laminar tracing. |
+| `04-the-agent-loop` | Course reference: agent loop and streaming replies. |
+| `05-multi-turn-evals` | Course reference: memory and multi-turn evals with an LLM judge. |
+| `06-file-tools` | Course reference: file tools sandboxed to `workspace/` with unit tests. |
+| `07-web-search-and-context` | Course reference: web search, page reading, and token budgeting. |
+| `08-human-approval` | Course reference: human approval before writing or deleting files. |
+| `09-running-code-safely` | Synced from the upstream course repo. I kept this untouched as a reference because it was not published on the Week 8 site yet. |
 
-Each folder is a complete project that runs on its own.
+Each project folder runs on its own.
 
-## Run one
+## How to run `my-agent`
 
-You need [uv](https://docs.astral.sh/uv/) for the Python server and [Node.js](https://nodejs.org) 22.12 or newer for the chat page.
+You need [uv](https://docs.astral.sh/uv/) for Python and [Node.js](https://nodejs.org) 22.12 or newer for the frontend.
 
-1. Copy `.env.example` to `.env`, here in the top folder, and paste in your Gemini API key, which you can create in [Google AI Studio](https://aistudio.google.com/apikey). Every lecture folder uses this one file. `00-starter` works without it. From lecture 3 you can also add a [Laminar](https://laminar.sh) project key, to see traces and eval results there. It's optional. From lecture 7, add a [Firecrawl](https://www.firecrawl.dev) key for the web tools. For lecture 9, start Docker and run `docker pull python:3.14-slim`.
-2. Install and start a folder:
+1. Copy `.env.example` to `.env` here in the top `ai-agent/` folder and add your keys:
+   - `GEMINI_API_KEY` — required for live chat and evals (free key from [Google AI Studio](https://aistudio.google.com/apikey)).
+   - `LMNR_PROJECT_API_KEY` — optional, sends traces and eval scores to [Laminar](https://laminar.sh).
+   - `FIRECRAWL_API_KEY` — optional, only needed for live `web_search` and `read_page` calls. The unit tests mock Firecrawl and pass without it.
+2. Install packages and start the app:
 
    ```bash
-   cd 01-intro-to-agents
+   cd my-agent
    uv sync
    npm install
    npm run dev
    ```
 
-   `npm run dev` starts the Python server and the chat page together.
+   `npm run dev` starts both the FastAPI server (`http://localhost:8100`) and the React page (`http://localhost:5173`).
 
-3. Open http://localhost:5173.
+3. Open `http://localhost:5173` and stop it with **Ctrl+C**. Run one folder at a time since they all use ports `5173` and `8100`.
 
-Stop it with **Ctrl+C**. Run one folder at a time, because they all use the same ports (5173 and 8100).
+## Running tests and evals
 
-## How a folder is laid out
+Inside `my-agent/`:
+
+```bash
+npm test                 # runs pytest unit tests (no LLM calls needed)
+npm run eval             # runs file, shell, web, and multi-turn evals
+npm run eval:multiturn   # runs only the multi-turn eval with the LLM judge
+```
+
+Without a Laminar key, eval scores print in the terminal. With one, they upload to Laminar. Because Gemini's free tier rate-limits requests per minute, a full eval run waits on retries and can take a few minutes.
+
+## Folder layout inside `my-agent`
 
 | Path | What it does |
 | --- | --- |
-| `src/` | The chat page, in React. It only talks to our own server. |
-| `server/main.py` | The server, in FastAPI. It receives a message from the page and runs the agent. |
-| `server/agent/` | The agent. This is the part that changes in each lecture. |
-| `server/agent/tools/` | From lecture 2: the tools the agent can use. |
-| `workspace/` | From lecture 6: the only folder the agent's file tools can touch. |
-| `tests/` | From lecture 6: unit tests for the tools. Run them with `npm test`. They don't call the model. In lecture 9, the sandbox tests are skipped if Docker isn't running. |
-| `evals/` | From lecture 3: test cases in `evals/data/`, and the code that runs and scores them. |
+| `src/` | React chat UI (sidebar, chat history in `localStorage`, search, live tool pills, and approval cards). It only talks to the local FastAPI server. |
+| `server/main.py` | FastAPI server that streams agent events and handles approval responses. |
+| `server/agent/` | The core agent loop, system prompt, callbacks, tool runner, and context-window helpers. |
+| `server/agent/tools/` | All 10 tools the agent can call. |
+| `workspace/` | The only folder the file tools are allowed to read, write, append to, or delete from. |
+| `tests/` | `pytest` unit tests for file sandboxing, web tools, context trimming, and approvals. |
+| `evals/` | Test cases in `evals/data/` plus the scripts that run and score them. |
 
-The API key stays on the server. Never use it in `src/`: everything there is sent to the browser, where anyone can read it.
-
-## Run the evals
-
-From lecture 3, in a lecture folder:
-
-```bash
-npm run eval
-```
-
-Each single-turn case sends one message to the model, with tools it can see but that never run, and scores which tools it asked for. From lecture 5, whole-task cases run the full agent loop with mocked tools, and a second model marks the answer. Without a Laminar key the scores print in the terminal. With one, they go to your Laminar dashboard.
-
-On Gemini's free tier, `gemini-3.5-flash-lite` allows 15 requests a minute, so the evals run two cases at a time and wait when they hit the limit. A full run takes a few minutes.
-
-## Start a new lecture
-
-Copy the last finished folder without its installed packages, then run `uv sync` and `npm install` in the copy:
-
-```bash
-rsync -a --exclude node_modules --exclude .venv --exclude __pycache__ --exclude dist 09-running-code-safely/ 07-your-topic/
-```
+The API keys stay in `.env` on the server side and are never imported into `src/`.
