@@ -1,10 +1,10 @@
 # Week 8 practice Q&As
 
-This folder holds PDF copies of all the Week 8 practice questions, with my answer placed directly underneath each question.
+This folder holds PDF copies of all the Week 8 practice questions, with my answer and live TaskPilot test screenshots (UI, terminal, `pytest`, `mypy`, and Laminar eval runs) placed directly underneath each question.
 
 If you want to read everything in one place, open the combined PDF:
 
-- **[`week-8-all-practice-qa-combined.pdf`](./week-8-all-practice-qa-combined.pdf)** — all 46 Q&As across 12 pages.
+- **[`week-8-all-practice-qa-combined.pdf`](./week-8-all-practice-qa-combined.pdf)** — all 46 Q&As with live screenshots across 21 pages.
 
 ## Individual module PDFs
 

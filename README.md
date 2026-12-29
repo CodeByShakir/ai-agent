@@ -5,7 +5,7 @@ This is my Week 8 submission for the FDE Program. I built an AI agent called **T
 ## What to check first
 
 - **[`my-agent/`](./my-agent/README.md)** — **TaskPilot**, the main agent I built across all published Week 8 lessons (`01` through `08`), including the practice tasks, unit tests, evals, and human approval UI.
-- **[`week-8-practice-pdfs/`](./week-8-practice-pdfs/README.md)** — my practice questions and answers for every Week 8 module, with the answer right under each question. For quick grading, start with **[`week-8-all-practice-qa-combined.pdf`](./week-8-practice-pdfs/week-8-all-practice-qa-combined.pdf)** (all 46 Q&As in one 12-page file).
+- **[`week-8-practice-pdfs/`](./week-8-practice-pdfs/README.md)** — my practice questions and answers for every Week 8 module, with the answer and live TaskPilot test screenshots right under each question. For quick grading, start with **[`week-8-all-practice-qa-combined.pdf`](./week-8-practice-pdfs/week-8-all-practice-qa-combined.pdf)** (all 46 Q&As with live screenshots in one 21-page file).
 
 ## Folders
 
